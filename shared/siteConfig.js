@@ -103,7 +103,7 @@ export function normalizeSettings(raw = {}) {
     defaultFormat: validFormats.includes(defaultFormatRaw) ? defaultFormatRaw : 'all',
 
     wholeCardClickable: pickBool(s.wholeCardClickable, DEFAULT_SETTINGS.wholeCardClickable),
-    openInNewTab: pickBool(s.openInNewTab, DEFAULT_SETTINGS.openInNewTab),
+    openInNewTab: true,
     showCtaFullWidth: pickBool(s.showCtaFullWidth, DEFAULT_SETTINGS.showCtaFullWidth),
     autoAdvanceOnClick: pickBool(s.autoAdvanceOnClick, DEFAULT_SETTINGS.autoAdvanceOnClick),
     ctaDefaultLabel: pickStr(s.ctaDefaultLabel, 40, DEFAULT_SETTINGS.ctaDefaultLabel) || DEFAULT_SETTINGS.ctaDefaultLabel,

@@ -177,9 +177,9 @@ export function AdminBehaviorTab({
           Control how outbound ad links open for real users. Note: inline live embed cards render clean frameless content without CTA bars or footers; automated fake clicks are never used.
         </p>
         <div className="toggle-grid" style={{ marginBottom: '14px' }}>
-          <label className="toggle-row">
-            <input type="checkbox" checked={Boolean(settings.openInNewTab)} onChange={(e) => updateSetting('openInNewTab', e.target.checked)} />
-            <div><strong>Open Links in New Tab</strong><span>Keeps visitors on your site when opening an ad link.</span></div>
+          <label className="toggle-row toggle-locked">
+            <input type="checkbox" checked={true} disabled readOnly />
+            <div><strong>Open Links in New Tab</strong><span>Permanent: user-clicked ad links always open in a new tab.</span></div>
           </label>
           <label className="toggle-row">
             <input type="checkbox" checked={Boolean(settings.autoAdvanceOnClick)} onChange={(e) => updateSetting('autoAdvanceOnClick', e.target.checked)} />

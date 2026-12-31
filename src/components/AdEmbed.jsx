@@ -93,8 +93,8 @@ export function AdEmbed({
     <div className={`ad-embed-wrap ad-embed-internal ${sizeClass}`}>
       <a
         href={parsed.toString()}
-        target={openInNewTab ? '_blank' : undefined}
-        rel={openInNewTab ? 'sponsored noopener noreferrer' : 'sponsored'}
+        target="_blank"
+        rel="sponsored noopener noreferrer"
         className="ad-embed-internal-body"
         onClick={onLinkClick}
       >
@@ -117,8 +117,8 @@ export function AdEmbed({
       <div ref={containerRef} className={`ad-embed-wrap ad-embed-media ${sizeClass}`}>
         <a
           href={parsed.toString()}
-          target={openInNewTab ? '_blank' : undefined}
-          rel={openInNewTab ? 'sponsored noopener noreferrer' : 'sponsored'}
+          target="_blank"
+          rel="sponsored noopener noreferrer"
           className="ad-embed-img-link"
           onClick={onLinkClick}
         >

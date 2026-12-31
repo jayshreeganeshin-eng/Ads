@@ -13,7 +13,7 @@ export function AdSlot({
   onTryPreview
 }) {
   const cfg = { ...DEFAULT_SETTINGS, ...(settings || {}) };
-  const openNewTab = cfg.openInNewTab !== false;
+  const openNewTab = true;
   const dense = cfg.cardDensity === 'compact' || compact;
   const validAds = Array.isArray(ads) ? ads.filter((a) => a && Array.isArray(a.links) && a.links.length > 0) : [];
 

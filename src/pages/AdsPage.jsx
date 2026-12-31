@@ -108,7 +108,7 @@ export function AdsPage({
   }, [autoLoad, cfg.showStreamSection, cfg.loadMoreStep, hasRenderableSlots, visibleCount]);
 
   const totalLinks = activeSourceAds.reduce((sum, a) => sum + (a.links?.length || 0), 0);
-  const openNewTab = cfg.openInNewTab !== false;
+  const openNewTab = true;
   const dense = cfg.cardDensity === 'compact';
   const freq = Math.max(1, Number(cfg.paragraphFrequency) || 1);
 
