@@ -49,7 +49,7 @@
     },
     "SiteSettings": {
       "title": "Global Site Settings",
-      "description": "Global rotation settings and open-access metadata for the ads platform.",
+      "description": "Global rotation, layout order, quantity, visibility, clickability, and copy controls for the ads platform.",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "maxLength": 128 },
@@ -58,6 +58,39 @@
         "autoCycleSeconds": { "type": "integer" },
         "globalPointer": { "type": "integer" },
         "botsAllowed": { "type": "boolean" },
+        "initialSlots": { "type": "integer" },
+        "loadMoreStep": { "type": "integer" },
+        "paragraphFrequency": { "type": "integer" },
+        "maxAdsPerPage": { "type": "integer" },
+        "cardDensity": { "type": "string", "enum": ["comfortable", "compact"] },
+        "showHeroOnTop": { "type": "boolean" },
+        "showStreamSection": { "type": "boolean" },
+        "showParagraphAds": { "type": "boolean" },
+        "showEmptyPlaceholders": { "type": "boolean" },
+        "showFiltersBar": { "type": "boolean" },
+        "showAutoLoadScroll": { "type": "boolean" },
+        "showStatsStrip": { "type": "boolean" },
+        "showAdBadges": { "type": "boolean" },
+        "showResearchAds": { "type": "boolean" },
+        "showAboutAds": { "type": "boolean" },
+        "showPreviewButton": { "type": "boolean" },
+        "defaultViewMode": { "type": "string", "enum": ["cards", "table"] },
+        "defaultCategory": { "type": "string", "maxLength": 60 },
+        "defaultFormat": {
+          "type": "string",
+          "enum": ["all", "full", "popup", "square", "rectangle", "banner", "skyscraper", "native", "video", "smartlink"]
+        },
+        "wholeCardClickable": { "type": "boolean" },
+        "openInNewTab": { "type": "boolean" },
+        "showCtaFullWidth": { "type": "boolean" },
+        "autoAdvanceOnClick": { "type": "boolean" },
+        "ctaDefaultLabel": { "type": "string", "maxLength": 40 },
+        "clickHintText": { "type": "string", "maxLength": 80 },
+        "heroEyebrow": { "type": "string", "maxLength": 80 },
+        "heroTitle": { "type": "string", "maxLength": 120 },
+        "heroSubtitle": { "type": "string", "maxLength": 400 },
+        "streamTitle": { "type": "string", "maxLength": 80 },
+        "activeNotice": { "type": "string", "maxLength": 240 },
         "updatedAt": { "type": "integer" }
       },
       "required": [
@@ -78,7 +111,7 @@
     },
     "/siteSettings/{settingId}": {
       "schema": "SiteSettings",
-      "description": "Global rotation and bot policy settings document (settingId='global')."
+      "description": "Global site controls document (settingId='global')."
     }
   }
 }

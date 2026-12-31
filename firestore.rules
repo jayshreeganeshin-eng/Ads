@@ -1,0 +1,301 @@
+rules_version = '2';
+
+// Assumed Data Model:
+//   Collection: /ads/{adId}
+//     Fields:
+//       - ownerId: string (required, immutable, 1..128, == request.auth.uid on create)
+//       - title: string (optional, 0..120)
+//       - paragraph: string (required, 1..4000)
+//       - category: string (required, 1..60)
+//       - links: list of 1..15 maps { label: string (1..120), url: http(s) string (10..2048), format?: enum, size?: string (0..40) }
+//       - activeIndex: int (required, 0..links.size()-1)
+//       - cycleCount: int (required, 0..1000000000)
+//       - status: string (required, 'active' | 'paused')
+//       - isPublic: bool (required, must be false when status == 'paused')
+//       - priority: int (required, -1000..100000)
+//       - createdAt: int (required, immutable, near server time on create)
+//       - updatedAt: int (required, >= createdAt, near server time on create/update)
+//
+//   Collection: /siteSettings/{settingId} (only settingId == 'global' writable)
+//     Required fields:
+//       - ownerId: string (immutable, 1..128, == request.auth.uid on create)
+//       - siteName: string (1..60)
+//       - rotationMode: string ('sequential' | 'auto-cycle')
+//       - autoCycleSeconds: int (3..300)
+//       - globalPointer: int (0..1000000000)
+//       - botsAllowed: bool (must be true)
+//       - updatedAt: int (near server time)
+//     Optional display/layout/clickability fields (all strictly typed & bounded):
+//       - initialSlots (int 3..60), loadMoreStep (int 3..30), paragraphFrequency (int 1..5),
+//         maxAdsPerPage (int 1..300), cardDensity ('comfortable'|'compact'),
+//         showHeroOnTop, showStreamSection, showParagraphAds, showEmptyPlaceholders,
+//         showFiltersBar, showAutoLoadScroll, showStatsStrip, showAdBadges,
+//         showResearchAds, showAboutAds, showPreviewButton,
+//         wholeCardClickable, openInNewTab, showCtaFullWidth, autoAdvanceOnClick (all bool),
+//         defaultViewMode ('cards'|'table'), defaultCategory (string 1..60),
+//         defaultFormat (enum with 'all' + 9 formats), ctaDefaultLabel (string 1..40),
+//         clickHintText (string 0..80), heroEyebrow (string 0..80), heroTitle (string 0..120),
+//         heroSubtitle (string 0..400), streamTitle (string 0..80), activeNotice (string 0..240)
+//
+// Access Matrix:
+//   - /ads/{adId}:
+//       get/list: public only when isPublic == true && status == 'active'; admin reads all
+//       create/update/delete: admin only (single verified Google email jayshreeganesh.in@gmail.com)
+//   - /siteSettings/{settingId}:
+//       get: public for settingId == 'global' (non-PII site layout config); admin reads all
+//       list: admin only
+//       create/update: admin only (settingId == 'global')
+//       delete: denied
+//   - All other paths: denied
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated()
+        && 'email' in request.auth.token
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email == 'jayshreeganesh.in@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isNearServerTime(ts) {
+      return ts is int
+        && ts >= request.time.toMillis() - 600000
+        && ts <= request.time.toMillis() + 600000;
+    }
+
+    function isValidUrl(url) {
+      return url is string
+        && url.size() >= 10
+        && url.size() <= 2048
+        && (url.matches("^https://[^/ ]+.*$") || url.matches("^http://[^/ ]+.*$"));
+    }
+
+    function isValidAdFormat(fmt) {
+      return fmt in [
+        'auto', 'full', 'popup', 'square', 'rectangle',
+        'banner', 'skyscraper', 'native', 'video', 'smartlink'
+      ];
+    }
+
+    function isValidFilterFormat(fmt) {
+      return fmt in [
+        'all', 'full', 'popup', 'square', 'rectangle',
+        'banner', 'skyscraper', 'native', 'video', 'smartlink'
+      ];
+    }
+
+    function isValidLinkItem(item) {
+      return item is map
+        && item.keys().hasAll(['label', 'url'])
+        && item.keys().hasOnly(['label', 'url', 'format', 'size'])
+        && item.label is string
+        && item.label.size() >= 1
+        && item.label.size() <= 120
+        && isValidUrl(item.url)
+        && (!('format' in item) || (item.format is string && isValidAdFormat(item.format)))
+        && (!('size' in item) || (item.size is string && item.size.size() <= 40));
+    }
+
+    function areAllLinksValid(links) {
+      return links is list
+        && links.size() >= 1
+        && links.size() <= 15
+        && isValidLinkItem(links[0])
+        && (links.size() <= 1 || isValidLinkItem(links[1]))
+        && (links.size() <= 2 || isValidLinkItem(links[2]))
+        && (links.size() <= 3 || isValidLinkItem(links[3]))
+        && (links.size() <= 4 || isValidLinkItem(links[4]))
+        && (links.size() <= 5 || isValidLinkItem(links[5]))
+        && (links.size() <= 6 || isValidLinkItem(links[6]))
+        && (links.size() <= 7 || isValidLinkItem(links[7]))
+        && (links.size() <= 8 || isValidLinkItem(links[8]))
+        && (links.size() <= 9 || isValidLinkItem(links[9]))
+        && (links.size() <= 10 || isValidLinkItem(links[10]))
+        && (links.size() <= 11 || isValidLinkItem(links[11]))
+        && (links.size() <= 12 || isValidLinkItem(links[12]))
+        && (links.size() <= 13 || isValidLinkItem(links[13]))
+        && (links.size() <= 14 || isValidLinkItem(links[14]));
+    }
+
+    function isValidAd(data) {
+      return hasRequiredFields(data, [
+          'ownerId', 'paragraph', 'category', 'links',
+          'activeIndex', 'cycleCount', 'status', 'isPublic',
+          'priority', 'createdAt', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'ownerId', 'title', 'paragraph', 'category', 'links',
+          'activeIndex', 'cycleCount', 'status', 'isPublic',
+          'priority', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && (!('title' in data) || (data.title is string && data.title.size() <= 120))
+        && data.paragraph is string
+        && data.paragraph.size() >= 1
+        && data.paragraph.size() <= 4000
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 60
+        && areAllLinksValid(data.links)
+        && data.activeIndex is int
+        && data.activeIndex >= 0
+        && data.activeIndex < data.links.size()
+        && data.cycleCount is int
+        && data.cycleCount >= 0
+        && data.cycleCount <= 1000000000
+        && data.status is string
+        && data.status in ['active', 'paused']
+        && data.isPublic is bool
+        && (data.status == 'active' || data.isPublic == false)
+        && data.priority is int
+        && data.priority >= -1000
+        && data.priority <= 100000
+        && data.createdAt is int
+        && data.createdAt > 0
+        && data.updatedAt is int
+        && data.updatedAt >= data.createdAt;
+    }
+
+    function isValidSiteSettingsCore(data) {
+      return hasRequiredFields(data, [
+          'ownerId', 'siteName', 'rotationMode',
+          'autoCycleSeconds', 'globalPointer', 'botsAllowed', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'ownerId', 'siteName', 'rotationMode',
+          'autoCycleSeconds', 'globalPointer', 'botsAllowed', 'updatedAt',
+          'initialSlots', 'loadMoreStep', 'paragraphFrequency', 'maxAdsPerPage', 'cardDensity',
+          'showHeroOnTop', 'showStreamSection', 'showParagraphAds', 'showEmptyPlaceholders',
+          'showFiltersBar', 'showAutoLoadScroll', 'showStatsStrip', 'showAdBadges',
+          'showResearchAds', 'showAboutAds', 'showPreviewButton',
+          'defaultViewMode', 'defaultCategory', 'defaultFormat',
+          'wholeCardClickable', 'openInNewTab', 'showCtaFullWidth', 'autoAdvanceOnClick',
+          'ctaDefaultLabel', 'clickHintText',
+          'heroEyebrow', 'heroTitle', 'heroSubtitle', 'streamTitle', 'activeNotice'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.siteName is string
+        && data.siteName.size() >= 1
+        && data.siteName.size() <= 60
+        && data.rotationMode is string
+        && data.rotationMode in ['sequential', 'auto-cycle']
+        && data.autoCycleSeconds is int
+        && data.autoCycleSeconds >= 3
+        && data.autoCycleSeconds <= 300
+        && data.globalPointer is int
+        && data.globalPointer >= 0
+        && data.globalPointer <= 1000000000
+        && data.botsAllowed == true
+        && isNearServerTime(data.updatedAt);
+    }
+
+    function isValidSiteSettingsCounts(data) {
+      return (!('initialSlots' in data) || (data.initialSlots is int && data.initialSlots >= 3 && data.initialSlots <= 60))
+        && (!('loadMoreStep' in data) || (data.loadMoreStep is int && data.loadMoreStep >= 3 && data.loadMoreStep <= 30))
+        && (!('paragraphFrequency' in data) || (data.paragraphFrequency is int && data.paragraphFrequency >= 1 && data.paragraphFrequency <= 5))
+        && (!('maxAdsPerPage' in data) || (data.maxAdsPerPage is int && data.maxAdsPerPage >= 1 && data.maxAdsPerPage <= 300))
+        && (!('cardDensity' in data) || (data.cardDensity is string && data.cardDensity in ['comfortable', 'compact']))
+        && (!('defaultViewMode' in data) || (data.defaultViewMode is string && data.defaultViewMode in ['cards', 'table']))
+        && (!('defaultCategory' in data) || (data.defaultCategory is string && data.defaultCategory.size() >= 1 && data.defaultCategory.size() <= 60))
+        && (!('defaultFormat' in data) || (data.defaultFormat is string && isValidFilterFormat(data.defaultFormat)));
+    }
+
+    function isValidSiteSettingsFlags(data) {
+      return (!('showHeroOnTop' in data) || data.showHeroOnTop is bool)
+        && (!('showStreamSection' in data) || data.showStreamSection is bool)
+        && (!('showParagraphAds' in data) || data.showParagraphAds is bool)
+        && (!('showEmptyPlaceholders' in data) || data.showEmptyPlaceholders is bool)
+        && (!('showFiltersBar' in data) || data.showFiltersBar is bool)
+        && (!('showAutoLoadScroll' in data) || data.showAutoLoadScroll is bool)
+        && (!('showStatsStrip' in data) || data.showStatsStrip is bool)
+        && (!('showAdBadges' in data) || data.showAdBadges is bool)
+        && (!('showResearchAds' in data) || data.showResearchAds is bool)
+        && (!('showAboutAds' in data) || data.showAboutAds is bool)
+        && (!('showPreviewButton' in data) || data.showPreviewButton is bool)
+        && (!('wholeCardClickable' in data) || data.wholeCardClickable is bool)
+        && (!('openInNewTab' in data) || data.openInNewTab is bool)
+        && (!('showCtaFullWidth' in data) || data.showCtaFullWidth is bool)
+        && (!('autoAdvanceOnClick' in data) || data.autoAdvanceOnClick is bool);
+    }
+
+    function isValidSiteSettingsText(data) {
+      return (!('ctaDefaultLabel' in data) || (data.ctaDefaultLabel is string && data.ctaDefaultLabel.size() >= 1 && data.ctaDefaultLabel.size() <= 40))
+        && (!('clickHintText' in data) || (data.clickHintText is string && data.clickHintText.size() <= 80))
+        && (!('heroEyebrow' in data) || (data.heroEyebrow is string && data.heroEyebrow.size() <= 80))
+        && (!('heroTitle' in data) || (data.heroTitle is string && data.heroTitle.size() <= 120))
+        && (!('heroSubtitle' in data) || (data.heroSubtitle is string && data.heroSubtitle.size() <= 400))
+        && (!('streamTitle' in data) || (data.streamTitle is string && data.streamTitle.size() <= 80))
+        && (!('activeNotice' in data) || (data.activeNotice is string && data.activeNotice.size() <= 240));
+    }
+
+    function isValidSiteSettings(data) {
+      return isValidSiteSettingsCore(data)
+        && isValidSiteSettingsCounts(data)
+        && isValidSiteSettingsFlags(data)
+        && isValidSiteSettingsText(data);
+    }
+
+    match /ads/{adId} {
+      allow get: if isAdmin()
+        || (resource != null && resource.data.get('isPublic', false) == true && resource.data.get('status', '') == 'active');
+      allow list: if isAdmin()
+        || (resource.data.isPublic == true && resource.data.status == 'active');
+      allow create: if isAdmin()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.activeIndex == 0
+        && request.resource.data.cycleCount == 0
+        && isNearServerTime(request.resource.data.createdAt)
+        && isNearServerTime(request.resource.data.updatedAt)
+        && isValidAd(request.resource.data);
+      allow update: if isAdmin()
+        && isValidAd(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && isNearServerTime(request.resource.data.updatedAt)
+        && (
+          request.resource.data.cycleCount == resource.data.cycleCount
+          || request.resource.data.cycleCount == resource.data.cycleCount + 1
+          || request.resource.data.cycleCount == 0
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /siteSettings/{settingId} {
+      allow get: if settingId == 'global' || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && settingId == 'global'
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidSiteSettings(request.resource.data);
+      allow update: if isAdmin()
+        && settingId == 'global'
+        && isValidSiteSettings(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId']);
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

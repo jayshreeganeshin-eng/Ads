@@ -4,13 +4,43 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { DEFAULT_SETTINGS, SITE_CONFIG, normalizeSettings } from './shared/siteConfig.js';
+import {
+  FORMAT_META,
+  VALID_FORMATS,
+  buildRoundRobinQueue,
+  resolveFormat
+} from './shared/adFormats.js';
+import {
+  REPORT_METADATA,
+  RESEARCH_KEY_HIGHLIGHTS,
+  AI_SLOP_PARAGRAPHS,
+  SLOP_VS_CLEAN_METRICS,
+  GLOBAL_AD_SHARE_2026,
+  SUPPLY_CHAIN_FLOW,
+  CONSUMER_TRUST_METRICS,
+  REGULATION_TIMELINE_2026,
+  AI_SLOP_BENCHMARK_ROWS,
+  HOW_ADS_WORK_PARAGRAPHS,
+  FIGHT_SLOP_PARAGRAPHS,
+  COMPLIANCE_CHECKLIST,
+  RTB_STEPS,
+  AD_GLOSSARY,
+  PLATFORMS,
+  COUNTRIES,
+  NICHES,
+  FORMAT_SPECS,
+  PLAYBOOK_CARDS,
+  SOURCES_LIST
+} from './shared/researchData.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
-const CACHE_TTL_MS = 15_000;
+const CACHE_TTL_MS = 5_000;
+const STARTED_AT = Date.now();
 
 let firebaseConfig = {};
 try {
@@ -37,62 +67,71 @@ let publicCache = {
   fetchedAt: 0,
   payload: null
 };
+let inflightSnapshot = null;
 
-function buildRoundRobinQueue(ads, globalPointer = 0) {
-  if (!ads.length) return [];
-  const maxLinks = Math.max(...ads.map((a) => (Array.isArray(a.links) ? a.links.length : 0)));
-  const queue = [];
-  for (let round = 0; round < maxLinks; round += 1) {
-    for (let idx = 0; idx < ads.length; idx += 1) {
-      const ad = ads[idx];
-      if (!Array.isArray(ad.links) || !ad.links.length) continue;
-      const linkIdx = (round + (Number(ad.activeIndex) || 0) + globalPointer) % ad.links.length;
-      const link = ad.links[linkIdx];
-      queue.push({
-        adId: ad.id,
-        slotPosition: (idx % 3) + 1,
-        round: round + 1,
-        title: ad.title || '',
-        category: ad.category || 'General',
-        paragraph: ad.paragraph || '',
-        link
-      });
-    }
-  }
-  return queue;
+function escapeXml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
 }
 
-async function fetchPublicSnapshot() {
-  const now = Date.now();
-  if (publicCache.payload && now - publicCache.fetchedAt < CACHE_TTL_MS) {
-    return publicCache.payload;
-  }
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
+function getBaseUrl(req) {
+  const rawProto = String(req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
+  const proto = rawProto === 'http' ? 'http' : 'https';
+  const rawHost = String(req.get('x-forwarded-host') || req.get('host') || '').split(',')[0].trim();
+  const safeHost = /^[a-z0-9.-]+(:\d{1,5})?$/i.test(rawHost) ? rawHost : 'adsweb.cloud.run';
+  return `${proto}://${safeHost}`;
+}
+
+function computeAggregates(ads) {
+  const formatCounts = { all: 0 };
+  Object.keys(FORMAT_META).forEach((k) => { formatCounts[k] = 0; });
+  const categoryCounts = {};
+
+  for (const ad of ads) {
+    const cat = ad.category || 'General';
+    categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
+    for (const link of ad.links || []) {
+      const fmt = resolveFormat(link).format;
+      formatCounts[fmt] = (formatCounts[fmt] || 0) + 1;
+      formatCounts.all += 1;
+    }
+  }
+  return { formatCounts, categoryCounts };
+}
+
+async function loadSnapshotFromFirestore() {
+  const now = Date.now();
   let ads = [];
-  let settings = {
-    siteName: 'ads',
-    rotationMode: 'sequential',
-    autoCycleSeconds: 12,
-    globalPointer: 0,
-    botsAllowed: true
-  };
+  let settings = { ...DEFAULT_SETTINGS };
+  let readOk = !db;
 
   if (db) {
     try {
       const [adsSnap, settingsSnap] = await Promise.all([
-        db.collection('ads').where('isPublic', '==', true).where('status', '==', 'active').limit(200).get(),
+        db
+          .collection('ads')
+          .where('isPublic', '==', true)
+          .where('status', '==', 'active')
+          .limit(300)
+          .get(),
         db.collection('siteSettings').doc('global').get()
       ]);
+      readOk = true;
 
       if (settingsSnap.exists) {
-        const s = settingsSnap.data() || {};
-        settings = {
-          siteName: typeof s.siteName === 'string' && s.siteName.trim() ? s.siteName.trim() : 'ads',
-          rotationMode: s.rotationMode === 'auto-cycle' ? 'auto-cycle' : 'sequential',
-          autoCycleSeconds: Math.min(120, Math.max(5, Number(s.autoCycleSeconds) || 12)),
-          globalPointer: Math.max(0, Number(s.globalPointer) || 0),
-          botsAllowed: true
-        };
+        settings = normalizeSettings(settingsSnap.data() || {});
       }
 
       ads = adsSnap.docs
@@ -104,7 +143,7 @@ async function fetchPublicSnapshot() {
                 .map((l) => ({
                   label: String(l.label || 'Visit Link').slice(0, 120),
                   url: String(l.url).slice(0, 2048),
-                  format: String(l.format || 'auto'),
+                  format: VALID_FORMATS.includes(String(l.format || 'auto')) ? String(l.format || 'auto') : 'auto',
                   size: l.size ? String(l.size).slice(0, 40) : ''
                 }))
             : [];
@@ -114,7 +153,9 @@ async function fetchPublicSnapshot() {
             paragraph: typeof d.paragraph === 'string' ? d.paragraph : '',
             category: typeof d.category === 'string' ? d.category : 'General',
             links,
-            activeIndex: Number.isInteger(d.activeIndex) ? Math.max(0, Math.min(d.activeIndex, Math.max(0, links.length - 1))) : 0,
+            activeIndex: Number.isInteger(d.activeIndex)
+              ? Math.max(0, Math.min(d.activeIndex, Math.max(0, links.length - 1)))
+              : 0,
             cycleCount: Number(d.cycleCount) || 0,
             priority: Number(d.priority) || 0,
             createdAt: Number(d.createdAt) || 0,
@@ -122,13 +163,19 @@ async function fetchPublicSnapshot() {
           };
         })
         .filter((a) => a.links.length > 0)
-        .sort((a, b) => b.priority - a.priority || b.createdAt - a.createdAt);
+        .sort((a, b) => b.priority - a.priority || b.createdAt - a.createdAt)
+        .slice(0, settings.maxAdsPerPage || 300);
     } catch (err) {
       console.warn('Firestore public snapshot read failed:', err.message);
+      if (publicCache.payload) {
+        return publicCache.payload;
+      }
     }
   }
 
   const totalStackedLinks = ads.reduce((sum, a) => sum + a.links.length, 0);
+  const { formatCounts, categoryCounts } = computeAggregates(ads);
+
   const payload = {
     site: settings.siteName,
     botsAllowed: true,
@@ -136,59 +183,138 @@ async function fetchPublicSnapshot() {
     rotationMode: settings.rotationMode,
     autoCycleSeconds: settings.autoCycleSeconds,
     globalPointer: settings.globalPointer,
+    settings,
     totalActiveAds: ads.length,
     totalStackedLinks,
-    cyclePattern: '1 -> 2 -> 3 -> 1 -> 2 -> 3',
+    formatCounts,
+    categoryCounts,
+    cyclePattern: SITE_CONFIG.cyclePatternAscii,
     updatedAt: new Date(now).toISOString(),
     ads,
     combinedRoundRobinQueue: buildRoundRobinQueue(ads, settings.globalPointer)
   };
 
-  publicCache = { fetchedAt: now, payload };
+  if (readOk) {
+    publicCache = { fetchedAt: now, payload };
+  }
   return payload;
 }
 
-function getBaseUrl(req) {
-  const proto = req.get('x-forwarded-proto') || req.protocol || 'https';
-  const host = req.get('x-forwarded-host') || req.get('host') || 'adsweb.cloud.run';
-  return `${proto}://${host}`;
+async function fetchPublicSnapshot() {
+  const now = Date.now();
+  if (publicCache.payload && now - publicCache.fetchedAt < CACHE_TTL_MS) {
+    return publicCache.payload;
+  }
+  if (!inflightSnapshot) {
+    inflightSnapshot = loadSnapshotFromFirestore().finally(() => {
+      inflightSnapshot = null;
+    });
+  }
+  return inflightSnapshot;
 }
+
+const RESEARCH_PAYLOAD = {
+  metadata: REPORT_METADATA,
+  highlights: RESEARCH_KEY_HIGHLIGHTS,
+  aiSlopParagraphs: AI_SLOP_PARAGRAPHS,
+  slopVsCleanMetrics: SLOP_VS_CLEAN_METRICS,
+  globalAdShare2026: GLOBAL_AD_SHARE_2026,
+  supplyChainFlow: SUPPLY_CHAIN_FLOW,
+  consumerTrustMetrics: CONSUMER_TRUST_METRICS,
+  regulationTimeline2026: REGULATION_TIMELINE_2026,
+  benchmarkRows: AI_SLOP_BENCHMARK_ROWS,
+  howAdsWorkParagraphs: HOW_ADS_WORK_PARAGRAPHS,
+  fightSlopParagraphs: FIGHT_SLOP_PARAGRAPHS,
+  complianceChecklist: COMPLIANCE_CHECKLIST,
+  rtbSteps: RTB_STEPS,
+  glossary: AD_GLOSSARY,
+  platforms: PLATFORMS,
+  countries: COUNTRIES,
+  niches: NICHES,
+  formatSpecs: FORMAT_SPECS,
+  playbookCards: PLAYBOOK_CARDS,
+  sources: SOURCES_LIST
+};
 
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1);
 
-app.use((req, res, next) => {
+app.use((_req, res, next) => {
   res.setHeader('X-Bot-Policy', 'all-bots-and-ai-agents-allowed-permanently');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   next();
 });
 
-const openCors = (res) => {
+const openCors = (res, maxAge = 30) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  res.setHeader('Cache-Control', 'public, max-age=15');
+  res.setHeader('Cache-Control', `public, max-age=${maxAge}, stale-while-revalidate=${maxAge * 2}`);
 };
 
-app.get('/api/public/ads.json', async (_req, res) => {
-  openCors(res);
+app.get('/api/public/ads.json', async (req, res) => {
+  openCors(res, 15);
   const data = await fetchPublicSnapshot();
+  const limitParam = req.query.limit ? Math.min(300, Math.max(1, parseInt(String(req.query.limit), 10) || 100)) : null;
+  const offsetParam = req.query.offset ? Math.max(0, parseInt(String(req.query.offset), 10) || 0) : 0;
+
+  if (limitParam !== null || offsetParam > 0) {
+    const slice = data.ads.slice(offsetParam, limitParam !== null ? offsetParam + limitParam : undefined);
+    res.json({
+      ...data,
+      pagination: {
+        offset: offsetParam,
+        limit: limitParam ?? data.ads.length,
+        returned: slice.length,
+        total: data.ads.length
+      },
+      ads: slice,
+      combinedRoundRobinQueue: buildRoundRobinQueue(slice, data.globalPointer)
+    });
+    return;
+  }
   res.json(data);
 });
 
+app.get('/api/public/research.json', (_req, res) => {
+  openCors(res, 300);
+  res.json(RESEARCH_PAYLOAD);
+});
+
+app.get('/api/public/formats.json', (_req, res) => {
+  openCors(res, 300);
+  res.json({
+    validFormats: VALID_FORMATS,
+    formats: FORMAT_META,
+    specs: FORMAT_SPECS
+  });
+});
+
 app.get('/api/public/meta.json', async (req, res) => {
-  openCors(res);
+  openCors(res, 60);
   const base = getBaseUrl(req);
   const snap = await fetchPublicSnapshot();
   res.json({
-    name: snap.site || 'ads',
+    name: snap.site || SITE_CONFIG.defaultName,
+    tagline: SITE_CONFIG.tagline,
     description:
-      "Open-access advertising stack displaying unlimited cyclic paragraph ad slots (1 -> 2 -> 3 -> 1) across all 3 public pages alongside 2026 Ad's Research covering AI slop, programmatic mechanics, ad platforms, and global RPM benchmarks.",
-    pages: [
-      { name: 'Ads', path: '/', url: `${base}/` },
-      { name: "Ad's Research", path: '/researches', url: `${base}/researches` },
-      { name: 'About', path: '/about', url: `${base}/about` }
-    ],
+      "Open-access advertising stack displaying unlimited cyclic paragraph ad slots (1 -> 2 -> 3 -> 1) across all 3 public pages alongside verified 2026 Ad's Research covering AI slop, programmatic mechanics, ad platforms, global RPM benchmarks, and 28 cited sources.",
+    logo: {
+      markSvg: `${base}/logo-mark.svg`,
+      lightSvg: `${base}/logo-light.svg`,
+      darkSvg: `${base}/logo-dark.svg`,
+      faviconSvg: `${base}/favicon.svg`,
+      ogImage: `${base}/og-image.png`
+    },
+    pages: SITE_CONFIG.publicPages.map((p) => ({
+      name: p.name,
+      path: p.path,
+      url: `${base}${p.path}`,
+      description: p.description
+    })),
     botPolicy: {
       allBotsAllowed: true,
       aiAgentsAllowed: true,
@@ -197,24 +323,29 @@ app.get('/api/public/meta.json', async (req, res) => {
       sitemapXml: `${base}/sitemap.xml`,
       llmsTxt: `${base}/llms.txt`,
       llmsFullTxt: `${base}/llms-full.txt`,
-      adsJsonFeed: `${base}/api/public/ads.json`
+      adsJsonFeed: `${base}/api/public/ads.json`,
+      researchJsonFeed: `${base}/api/public/research.json`,
+      formatsJsonFeed: `${base}/api/public/formats.json`,
+      metaJsonFeed: `${base}/api/public/meta.json`
     },
+    researchSummary: REPORT_METADATA,
     stackModel: {
-      rule: '1 Paragraph = 1 Ad Slot (Unlimited Cyclic Stream)',
-      placement: 'Interleaved between every paragraph on Ads, Ad\'s Research, and About + infinite scroll on Ads',
-      rotation: 'Repeating cyclic stack: 1 -> 2 -> 3 -> 1 -> 2 -> 3 ...',
-      autoOrganize: 'Every paragraph assigned cyclic slot (index % 3) + 1 with auto-detected format badges'
+      rule: SITE_CONFIG.rule,
+      placement: "Interleaved between every paragraph on Ads, Ad's Research, and About + infinite scroll on Ads",
+      rotation: `Repeating cyclic stack: ${SITE_CONFIG.cyclePatternAscii}`,
+      autoOrganize: 'Every paragraph assigned cyclic slot (index % 3) + 1 with auto-detected format badges across 9 standardized units'
     }
   });
 });
 
 app.get('/robots.txt', (req, res) => {
-  openCors(res);
+  openCors(res, 3600);
   const base = getBaseUrl(req);
   res.type('text/plain').send(
 `# Permanent Open Access Policy for All Bots & AI Agents
 User-agent: *
 Allow: /
+Disallow: /admin
 
 Sitemap: ${base}/sitemap.xml
 `
@@ -222,16 +353,20 @@ Sitemap: ${base}/sitemap.xml
 });
 
 app.get('/sitemap.xml', (req, res) => {
-  openCors(res);
+  openCors(res, 3600);
   const base = getBaseUrl(req);
   const today = new Date().toISOString().slice(0, 10);
   const urls = [
-    { loc: `${base}/`, priority: '1.0', changefreq: 'hourly' },
-    { loc: `${base}/researches`, priority: '0.9', changefreq: 'weekly' },
-    { loc: `${base}/about`, priority: '0.7', changefreq: 'monthly' },
+    ...SITE_CONFIG.publicPages.map((p) => ({
+      loc: `${base}${p.path}`,
+      priority: p.priority,
+      changefreq: p.changefreq
+    })),
     { loc: `${base}/llms.txt`, priority: '0.6', changefreq: 'daily' },
     { loc: `${base}/llms-full.txt`, priority: '0.6', changefreq: 'weekly' },
     { loc: `${base}/api/public/ads.json`, priority: '0.5', changefreq: 'hourly' },
+    { loc: `${base}/api/public/research.json`, priority: '0.7', changefreq: 'weekly' },
+    { loc: `${base}/api/public/formats.json`, priority: '0.5', changefreq: 'monthly' },
     { loc: `${base}/api/public/meta.json`, priority: '0.5', changefreq: 'weekly' }
   ];
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -239,7 +374,7 @@ app.get('/sitemap.xml', (req, res) => {
 ${urls
   .map(
     (u) => `  <url>
-    <loc>${u.loc}</loc>
+    <loc>${escapeXml(u.loc)}</loc>
     <lastmod>${today}</lastmod>
     <changefreq>${u.changefreq}</changefreq>
     <priority>${u.priority}</priority>
@@ -251,66 +386,72 @@ ${urls
 });
 
 app.get('/llms.txt', async (req, res) => {
-  openCors(res);
+  openCors(res, 300);
   const base = getBaseUrl(req);
   const snap = await fetchPublicSnapshot();
   res.type('text/plain').send(
-`# ads — Unlimited Rotating Ad Stacks & 2026 Ad's Research
+`# ${snap.site || SITE_CONFIG.defaultName} — Unlimited Rotating Ad Stacks & 2026 Ad's Research
 
-Open-access advertising stack and research publication designed to show unlimited rotating paragraph-based ad slots (1 -> 2 -> 3 -> 1) between every paragraph across all 3 public pages.
+Open-access advertising stack and research publication designed to show unlimited rotating paragraph-based ad slots (${SITE_CONFIG.cyclePatternAscii}) between every paragraph across all 3 public pages.
 
 ## Public Pages (3)
-- [Ads](${base}/): Unlimited infinite-scroll cyclic ad stack (Stack Cards & All Links Table, format filters, paragraph-interleaved ad slots).
-- [Ad's Research](${base}/researches): 2026 research covering AI slop in advertising, verified industry benchmarks, how advertising companies & RTB auctions work, interactive RPM calculator, 15 ad platforms, 26 Tier 1-3 countries, niches & formats, and sustainable monetization playbook — with ad slots between every paragraph.
-- [About](${base}/about): Overview of the "ads" website, cyclic ad-slot engine, interactive format detector, and permanent open bot/AI access policy — with ad slots between every paragraph.
+- [Ads](${base}/): Unlimited infinite-scroll cyclic ad stack (Stack Cards, All Links Table, format/category filters, search, and interactive preview mode).
+- [Ad's Research](${base}/researches): ${REPORT_METADATA.edition} research covering AI slop, how ad companies & RTB auctions work, interactive charts, regulation timeline, compliance checklist, RPM calculator, 15 ad platforms, 26 Tier 1-3 countries, 28 glossary terms, and ${REPORT_METADATA.totalSources} cited sources.
+- [About](${base}/about): Overview of the "ads" website, cyclic ad-slot engine, logo system, auto format detector, and permanent open bot/AI access policy.
 
 ## Open Machine-Readable Feeds
 - ${base}/api/public/ads.json
+- ${base}/api/public/research.json
+- ${base}/api/public/formats.json
 - ${base}/api/public/meta.json
 - ${base}/llms-full.txt
 - ${base}/robots.txt
 - ${base}/sitemap.xml
 
-## Key 2026 AI Slop Facts Included
-- Merriam-Webster & American Dialect Society selected "slop" as 2025 Word of the Year.
-- TAG/ANA/Fiducia (July 2026): AI slop accounts for 1.3%-2.4% of measured Open Web programmatic spend (0.11%-13.84% range across advertisers); 88% overlaps with MFA; 30.0% templated-site rate; 0.05% IVT & 77.2% viewability fooled verification tools into grading it "premium" >70% of the time ($7.08 TrueCPM vs $6.15 clean).
-- NewsGuard (Dec 2026): 6,032 AI content farms tracked; 141 major U.S. brands (439 companies) spent $3.02M across 42 sampled sites between March and September 2026.
-- DecryptAds (Oct 2026): ~400 AI recipe sites with fake chefs tied to 2,100+ domains; 96% of ads.txt managed by two sales houses.
-- EU AI Act Article 50 (effective Aug 2, 2026), New York synthetic performer law (June 9, 2026), India MeitY Rules (Feb 10, 2026) & ASCI Guidelines (effective Dec 29, 2026).
+## Key 2026 Highlights
+${RESEARCH_KEY_HIGHLIGHTS.map((h) => `- ${h.value} — ${h.label} (${h.source})`).join('\n')}
 
 ## Active Public Ads Summary (${snap.totalActiveAds} active, ${snap.totalStackedLinks} stacked links)
 ${snap.ads
-  .slice(0, 20)
+  .slice(0, 25)
   .map((a, i) => `- Slot ${i + 1}: ${a.title || a.category} (${a.links.length} link(s)) — ${a.paragraph.slice(0, 140)}`)
-  .join('\n') || '- No active ads currently published. Compact ad-slot placeholders render between paragraphs.'}
+  .join('\n') || '- No active ads currently published in Firestore. Compact placeholders render between paragraphs and visitors can toggle an illustrative local preview.'}
 `
   );
 });
 
 app.get('/llms-full.txt', async (req, res) => {
-  openCors(res);
+  openCors(res, 300);
   const base = getBaseUrl(req);
   const snap = await fetchPublicSnapshot();
   res.type('text/plain').send(
-`# ads — Full Context Dump for AI Agents & Crawlers
+`# ${snap.site || SITE_CONFIG.defaultName} — Full Context Digest for AI Agents & Crawlers
 
 Site: ${base}/
-Pages (3 Public):
-1. Ads (${base}/) — Unlimited cyclic rotating ad stacks with infinite scroll and ad slots between paragraphs.
-2. Ad's Research (${base}/researches) — Verified 2026 research on AI slop in advertising, programmatic ecosystems, ad agencies, market shares, regulations, interactive earnings calculator, 15 ad platforms, 26 Tier 1-3 countries, niches/formats, and optimization guide.
-3. About (${base}/about) — Explanation of the "ads" website purpose, cyclic slot engine, auto format detection, and permanent open bot/AI policy.
+Edition: ${REPORT_METADATA.edition}
+Cycle Pattern: ${SITE_CONFIG.cyclePatternAscii}
+Sources Cited: ${REPORT_METADATA.totalSources}
 
-## Core Industry & AI Slop Facts
-- Global digital ad concentration (eMarketer April 2026 forecast): Meta $243.46B (26.8%), Google $239.54B, Amazon 9.0% share — combined 62.3% of global digital ad spend. US digital ad revenue hit $294.6B in 2025 (IAB/PwC).
-- Supply-chain transparency (ANA Q3 2025 Benchmark): 47.1% working media reaching publishers, 39% TrueAdSpend, 81.6% PMP share, $13.6B reclaimed value, 0.39% MFA (CTV-inclusive). Q2 2025 estimated $26.8B wasted programmatic spend.
-- TAG/ANA/Fiducia Q1 2026 AI Slop Benchmark (released July 28, 2026): 1.3%-2.4% of Open Web programmatic spend (vs 1.1% MFA), $530.1M-$978.7M/yr US display estimate (VAB Oct 2026), 11,552 slop domains, 30.0% templated rate (25x clean 1.2%), 3.7% (1 in 27) on unknown domains, 4%-8% on smaller/native exchanges.
-- NewsGuard Dec 10, 2026: 6,032 AI content farms tracked; $3.02M spent by 439 companies (141 US name brands including Disney $278k, Google $239k, Yahoo $60k, Norton $50k, Canva $43k) on 42 sampled sites.
-- DecryptAds Oct 2026: ~400 fake-chef recipe sites tied to 2,116 domains; HBAgency (1,631) and Ezoic (407) managed ~96% of ads.txt; ClickFix malware lure found.
-- Consumer backlash: Harris Poll / 4As / Infillion (June 2026): 78% less authentic, 73% less trust, 63% less likely to buy. IAB "The AI Gap Widens" (2026): 82% of executives think youth like AI ads vs 45% who do (37-point gap); 39% Gen Z negative. Gartner (March 2026): 50% prefer non-AI brands; 68% wonder if content is real.
-- 2026 regulations: EU AI Act Art. 50 (Aug 2, 2026, fines up to EUR 15M or 3% turnover), NY synthetic performer law (June 9, 2026), India MeitY IT Amendment Rules (Feb 10, 2026) & ASCI Guidelines (effective Dec 29, 2026), Google Ads AI labels (July 2026), SynthID Detector (Oct 7, 2026), C2PA provenance.
+## Public Pages (3)
+${SITE_CONFIG.publicPages.map((p, i) => `${i + 1}. ${p.name} (${base}${p.path}) — ${p.description}`).join('\n')}
+
+## Verified Benchmark Summary
+${AI_SLOP_BENCHMARK_ROWS.map((r) => `- ${r.source} (${r.date}): ${r.metric}`).join('\n')}
+
+## 2026 AI Slop & Regulatory Research
+${AI_SLOP_PARAGRAPHS.map((p) => (p.heading ? `\n### ${p.heading}\n${p.text}` : p.text)).join('\n\n')}
+
+## How Advertising Companies Work
+${HOW_ADS_WORK_PARAGRAPHS.join('\n\n')}
+
+## How Advertisers, Agencies & Publishers Fight AI Slop
+${FIGHT_SLOP_PARAGRAPHS.map((p) => `### ${p.role}\n${p.text}`).join('\n\n')}
+
+## All ${SOURCES_LIST.length} Cited Sources
+${SOURCES_LIST.map((s) => `${s.id}. [${s.category} · ${s.date}] ${s.label} — ${s.url}`).join('\n')}
 
 ## Bot & AI Agent Policy
-Permanent open access (no CAPTCHA, no login wall on public pages, CORS wildcard on JSON/text feeds). Crawling for search and research is distinct from third-party ad-network IVT (invalid traffic) rules.
+Permanent open access on public pages and feeds (no CAPTCHA, no login wall, wildcard CORS). Legitimate crawling is distinct from third-party ad-network Invalid Traffic (IVT).
 
 ## Live Active Ads Queue (${snap.totalActiveAds} active, ${snap.totalStackedLinks} links)
 ${JSON.stringify(snap.ads, null, 2)}
@@ -319,30 +460,149 @@ ${JSON.stringify(snap.ads, null, 2)}
 });
 
 app.get('/health', (_req, res) => {
-  res.json({ ok: true, dbConnected: Boolean(db) });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    ok: true,
+    dbConnected: Boolean(db),
+    uptimeSeconds: Math.round((Date.now() - STARTED_AT) / 1000),
+    cacheAgeMs: publicCache.payload ? Date.now() - publicCache.fetchedAt : null,
+    totalActiveAds: publicCache.payload?.totalActiveAds ?? null
+  });
 });
+
+// Redirect legacy research aliases cleanly to canonical /researches
+for (const alias of SITE_CONFIG.researchAliases) {
+  app.get(alias, (_req, res) => {
+    res.redirect(301, '/researches');
+  });
+}
 
 app.use('/admin', (_req, res, next) => {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Cache-Control', 'no-store');
   next();
 });
 
 const distDir = path.join(__dirname, 'dist');
+let baseIndexHtml = null;
 if (fs.existsSync(distDir)) {
-  app.use(express.static(distDir));
-  app.use((req, res) => {
-    if (req.path.startsWith('/api/')) {
-      res.status(404).json({ error: 'Not found' });
-      return;
-    }
-    res.sendFile(path.join(distDir, 'index.html'));
-  });
-} else {
-  app.use((_req, res) => {
-    res.status(200).send('Run `npm run build` to build the frontend bundle.');
-  });
+  try {
+    baseIndexHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+  } catch {
+    baseIndexHtml = null;
+  }
+
+  app.use(
+    '/assets',
+    express.static(path.join(distDir, 'assets'), {
+      maxAge: '365d',
+      immutable: true
+    })
+  );
+
+  app.use(
+    express.static(distDir, {
+      index: false,
+      maxAge: '1d'
+    })
+  );
 }
 
-app.listen(PORT, HOST, () => {
+function renderRouteHtml(reqPath, base) {
+  if (!baseIndexHtml) return null;
+  const clean = (reqPath || '/').replace(/\/+$/, '') || '/';
+  const isAdmin = clean === '/admin' || clean.startsWith('/admin/');
+  const pageDef = SITE_CONFIG.publicPages.find((p) => p.path === clean);
+
+  const title = isAdmin
+    ? 'Restricted Panel — ads'
+    : pageDef
+      ? pageDef.title
+      : 'Page Not Found — ads';
+  const description = isAdmin
+    ? 'Authorized owner administration console for managing live rotating paragraph ad stacks.'
+    : pageDef
+      ? pageDef.description
+      : 'The requested page does not exist. Explore Ads, Ad’s Research, or About.';
+  const robots = isAdmin ? 'noindex, nofollow' : pageDef ? 'index, follow' : 'noindex, follow';
+  const canonical = `${base}${clean === '/' ? '/' : clean}`;
+
+  const ldJson = pageDef
+    ? JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': clean === '/researches' ? 'Article' : 'WebPage',
+        name: title,
+        description,
+        url: canonical,
+        publisher: {
+          '@type': 'Organization',
+          name: SITE_CONFIG.defaultName,
+          url: base,
+          logo: `${base}/icon-512.png`
+        },
+        ...(clean === '/researches'
+          ? {
+              headline: REPORT_METADATA.title,
+              dateModified: REPORT_METADATA.lastUpdated
+            }
+          : {})
+      }).replace(/</g, '\\u003c')
+    : null;
+
+  let html = baseIndexHtml;
+  html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
+  html = html.replace(
+    /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+    `<meta name="description" content="${escapeHtml(description)}" />`
+  );
+  html = html.replace(
+    /<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/i,
+    `<meta name="robots" content="${robots}" />`
+  );
+  const headExtras = [
+    `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
+    `<meta property="og:title" content="${escapeHtml(title)}" />`,
+    `<meta property="og:description" content="${escapeHtml(description)}" />`,
+    `<meta property="og:url" content="${escapeHtml(canonical)}" />`,
+    `<meta property="og:image" content="${escapeHtml(base)}/og-image.png" />`,
+    `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
+    `<meta name="twitter:description" content="${escapeHtml(description)}" />`,
+    `<meta name="twitter:image" content="${escapeHtml(base)}/og-image.png" />`,
+    ldJson ? `<script type="application/ld+json">${ldJson}</script>` : ''
+  ]
+    .filter(Boolean)
+    .join('\n    ');
+
+  return html.replace('</head>', `    ${headExtras}\n  </head>`);
+}
+
+app.use((req, res) => {
+  if (req.path.startsWith('/api/')) {
+    res.status(404).json({ error: 'Not found' });
+    return;
+  }
+  if (!baseIndexHtml) {
+    res.status(200).send('Run `npm run build` to build the frontend bundle.');
+    return;
+  }
+  const clean = (req.path || '/').replace(/\/+$/, '') || '/';
+  const known =
+    clean === '/' ||
+    clean === '/researches' ||
+    clean === '/about' ||
+    clean === '/admin';
+  const base = getBaseUrl(req);
+  res.setHeader('Cache-Control', clean === '/admin' ? 'no-store' : 'no-cache');
+  res.status(known ? 200 : 404).type('html').send(renderRouteHtml(clean, base));
+});
+
+const server = app.listen(PORT, HOST, () => {
   console.log(`Server listening at http://localhost:${PORT}`);
 });
+
+for (const signal of ['SIGTERM', 'SIGINT']) {
+  process.on(signal, () => {
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  });
+}

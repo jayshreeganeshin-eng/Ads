@@ -1,0 +1,31 @@
+{
+  "name": "ads — Cyclic Ad Stacks & Research",
+  "short_name": "ads",
+  "description": "Open-access advertising stack with unlimited rotating paragraph ad slots (1 → 2 → 3 → 1) and verified 2026 AI slop & ad-industry research.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#faf9f6",
+  "theme_color": "#0f5132",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

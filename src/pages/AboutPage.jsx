@@ -1,23 +1,20 @@
 import React, { useState } from 'react';
-import { RefreshCw, ExternalLink } from 'lucide-react';
+import { RefreshCw, ExternalLink, Copy, Check } from 'lucide-react';
 import { AdSlot } from '../components/AdSlot';
-import { ABOUT_PARAGRAPHS } from '../data/researchData';
+import { ABOUT_PARAGRAPHS, BRAND_SYSTEM } from '../data/researchData';
 import { FORMAT_META, detectAdFormat } from '../utils/adFormats';
+import { DEFAULT_SETTINGS, SITE_CONFIG } from '../../shared/siteConfig.js';
 
-const PUBLIC_FEEDS = [
-  { label: 'robots.txt', path: '/robots.txt', desc: 'Permanent Allow: / policy for all crawlers & AI agents.' },
-  { label: 'sitemap.xml', path: '/sitemap.xml', desc: 'XML sitemap listing the 3 public pages and feeds.' },
-  { label: 'llms.txt', path: '/llms.txt', desc: 'Concise AI-agent overview and active ads summary.' },
-  { label: 'llms-full.txt', path: '/llms-full.txt', desc: 'Extended research facts and live JSON ad queue.' },
-  { label: 'ads.json API', path: '/api/public/ads.json', desc: 'Open-CORS live cyclic stack queue JSON.' },
-  { label: 'meta.json API', path: '/api/public/meta.json', desc: 'Site metadata and stack rules JSON.' }
-];
-
-export function AboutPage({ snapshot, globalPointer, onNavigate }) {
+export function AboutPage({ snapshot, globalPointer, settings: propSettings, onNavigate }) {
   const ads = snapshot?.ads || [];
+  const cfg = { ...DEFAULT_SETTINGS, ...(propSettings || snapshot?.settings || {}) };
+  const freq = Math.max(1, Number(cfg.paragraphFrequency) || 1);
+  const showAds = cfg.showAboutAds !== false && cfg.showParagraphAds !== false;
+
   const [demoStep, setDemoStep] = useState(0);
   const [testInput, setTestInput] = useState('https://example.com/banner-728x90-promo');
   const [previewFeed, setPreviewFeed] = useState({ path: null, content: '', loading: false });
+  const [copiedPath, setCopiedPath] = useState('');
 
   const demoDetected = detectAdFormat({ url: testInput, raw: testInput });
   const demoMeta = FORMAT_META[demoDetected.format] || FORMAT_META.smartlink;
@@ -33,11 +30,21 @@ export function AboutPage({ snapshot, globalPointer, onNavigate }) {
     }
   };
 
+  const copyFeedUrl = async (feedPath) => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}${feedPath}`);
+      setCopiedPath(feedPath);
+      setTimeout(() => setCopiedPath(''), 1800);
+    } catch {
+      // Clipboard blocked in non-HTTPS context
+    }
+  };
+
   return (
     <>
       <section className="hero">
         <div className="container">
-          <div className="hero-eyebrow">Page 3 of 3 · About “ads” &amp; Open Bot Policy</div>
+          <div className="hero-eyebrow">Page 3 of 3 · About “ads” &amp; Brand System</div>
           <h1>About this open advertising stack and cyclic paragraph engine.</h1>
           <p className="hero-lead">
             Learn why this website exists, how unlimited ads rotate evenly between every paragraph
@@ -50,6 +57,9 @@ export function AboutPage({ snapshot, globalPointer, onNavigate }) {
             <button type="button" className="btn" onClick={() => onNavigate('/researches')}>
               Open Ad's Research
             </button>
+            <a href="#feeds" className="btn btn-ghost">
+              Jump to Open Feeds →
+            </a>
           </div>
         </div>
       </section>
@@ -61,8 +71,77 @@ export function AboutPage({ snapshot, globalPointer, onNavigate }) {
               <React.Fragment key={idx}>
                 <h2 className="editorial-subheading">{para.heading}</h2>
                 <p className="editorial-paragraph">{para.text}</p>
-                <AdSlot slotNumber={idx + 1} ads={ads} globalPointer={globalPointer} compact />
+                {showAds && (idx + 1) % freq === 0 ? (
+                  <AdSlot
+                    slotNumber={Math.floor(idx / freq) + 1}
+                    ads={ads}
+                    globalPointer={globalPointer}
+                    settings={cfg}
+                    compact
+                  />
+                ) : null}
               </React.Fragment>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="section" id="brand-system">
+        <div className="container">
+          <div className="section-header">
+            <div className="section-kicker">Identity &amp; Logos</div>
+            <h2>Visual brand system &amp; downloadable marks</h2>
+            <p>Crisp vector marks and palette tokens used across web icons, social previews, and feeds.</p>
+          </div>
+
+          <div className="cards-grid-2" style={{ marginBottom: '18px' }}>
+            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <img src="/logo-light.svg" alt="ads light logo lockup" style={{ height: '54px', width: 'auto', alignSelf: 'flex-start' }} />
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <a href="/logo-light.svg" target="_blank" rel="noopener noreferrer" className="btn btn-sm">logo-light.svg</a>
+                <a href="/logo-mark.svg" target="_blank" rel="noopener noreferrer" className="btn btn-sm">logo-mark.svg</a>
+                <a href="/favicon.svg" target="_blank" rel="noopener noreferrer" className="btn btn-sm">favicon.svg</a>
+              </div>
+            </div>
+            <div className="card" style={{ background: '#141413', color: '#faf9f6', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <img src="/logo-dark.svg" alt="ads dark logo lockup" style={{ height: '54px', width: 'auto', alignSelf: 'flex-start' }} />
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <a href="/logo-dark.svg" target="_blank" rel="noopener noreferrer" className="btn btn-sm">logo-dark.svg</a>
+                <a href="/icon-512.png" target="_blank" rel="noopener noreferrer" className="btn btn-sm">icon-512.png</a>
+                <a href="/og-image.png" target="_blank" rel="noopener noreferrer" className="btn btn-sm">og-image.png</a>
+              </div>
+            </div>
+          </div>
+
+          <div className="cards-grid-3" style={{ marginBottom: '18px' }}>
+            {BRAND_SYSTEM.colors.map((c) => (
+              <div key={c.hex} className="card" style={{ padding: '14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <span
+                  style={{
+                    width: '38px',
+                    height: '38px',
+                    borderRadius: '8px',
+                    background: c.hex,
+                    border: '1px solid var(--border-strong)',
+                    flexShrink: 0
+                  }}
+                />
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>{c.name}</div>
+                  <div className="slot-hint mono">{c.hex}</div>
+                  <div className="slot-hint">{c.role}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="cards-grid-3">
+            {BRAND_SYSTEM.typography.map((t) => (
+              <div key={t.family} className="card" style={{ padding: '16px' }}>
+                <div className="section-kicker">{t.role}</div>
+                <div style={{ fontWeight: 700, marginBottom: '4px' }}>{t.family}</div>
+                <div style={{ color: 'var(--ink-secondary)', fontSize: '0.95rem' }}>{t.sample}</div>
+              </div>
             ))}
           </div>
         </div>
@@ -119,28 +198,31 @@ export function AboutPage({ snapshot, globalPointer, onNavigate }) {
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
               <span className="format-badge">Detected: {demoMeta.label}</span>
-              <span className="slot-hint mono">Size: {demoDetected.size || demoMeta.dims}</span>
+              <span className="slot-hint mono">Size: {demoDetected.size || demoMeta.shortDim}</span>
             </div>
           </div>
         </div>
       </section>
 
-      <section className="section">
+      <section className="section" id="feeds">
         <div className="container">
           <div className="section-header">
             <div className="section-kicker">Open Access (Bots &amp; AI Agents)</div>
             <h2>Public machine-readable feeds</h2>
             <p>
-              All endpoints below are permanently open with wildcard CORS and zero CAPTCHA gates.
+              All 8 endpoints below are permanently open with wildcard CORS and zero CAPTCHA gates.
             </p>
           </div>
 
           <div className="cards-grid-3" style={{ marginBottom: '18px' }}>
-            {PUBLIC_FEEDS.map((feed) => (
+            {SITE_CONFIG.openFeeds.map((feed) => (
               <div key={feed.path} className="card" style={{ padding: '16px' }}>
-                <div style={{ fontWeight: 600, marginBottom: '4px' }}>{feed.label}</div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                  <strong>{feed.label}</strong>
+                  <span className="slot-tag slot-tag-neutral">{feed.kind}</span>
+                </div>
                 <p style={{ fontSize: '0.84rem', marginBottom: '12px' }}>{feed.desc}</p>
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
@@ -148,8 +230,15 @@ export function AboutPage({ snapshot, globalPointer, onNavigate }) {
                   >
                     Preview Live
                   </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => copyFeedUrl(feed.path)}
+                  >
+                    {copiedPath === feed.path ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
+                  </button>
                   <a href={feed.path} target="_blank" rel="noopener noreferrer" className="btn btn-sm">
-                    Open Raw <ExternalLink size={12} />
+                    Raw <ExternalLink size={12} />
                   </a>
                 </div>
               </div>
@@ -172,9 +261,11 @@ export function AboutPage({ snapshot, globalPointer, onNavigate }) {
             </div>
           ) : null}
 
-          <div style={{ marginTop: '24px' }}>
-            <AdSlot slotNumber={ABOUT_PARAGRAPHS.length + 1} ads={ads} globalPointer={globalPointer} compact />
-          </div>
+          {showAds ? (
+            <div style={{ marginTop: '24px' }}>
+              <AdSlot slotNumber={ABOUT_PARAGRAPHS.length + 1} ads={ads} globalPointer={globalPointer} settings={cfg} compact />
+            </div>
+          ) : null}
         </div>
       </section>
     </>

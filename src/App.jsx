@@ -4,10 +4,11 @@ import { AdsPage } from './pages/AdsPage';
 import { ResearchesPage } from './pages/ResearchesPage';
 import { AboutPage } from './pages/AboutPage';
 import { AdminPage } from './pages/AdminPage';
+import { DEFAULT_SETTINGS, SITE_CONFIG, normalizeSettings } from '../shared/siteConfig.js';
 
 function normalizePath(p) {
   const clean = (p || '/').replace(/\/+$/, '') || '/';
-  if (clean === '/researchs' || clean === '/research' || clean === '/adsresearchs' || clean === '/adsresearches') {
+  if (SITE_CONFIG.researchAliases.includes(clean)) {
     return '/researches';
   }
   return clean;
@@ -17,22 +18,31 @@ export function App() {
   const [route, setRoute] = useState(() => normalizePath(window.location.pathname));
   const [menuOpen, setMenuOpen] = useState(false);
   const [snapshot, setSnapshot] = useState({
-    site: 'ads',
-    rotationMode: 'sequential',
-    autoCycleSeconds: 12,
+    site: DEFAULT_SETTINGS.siteName,
+    rotationMode: DEFAULT_SETTINGS.rotationMode,
+    autoCycleSeconds: DEFAULT_SETTINGS.autoCycleSeconds,
     globalPointer: 0,
+    settings: DEFAULT_SETTINGS,
     totalActiveAds: 0,
     totalStackedLinks: 0,
     ads: []
   });
   const [pointerOffset, setPointerOffset] = useState(0);
+  const [autoCycleOverride, setAutoCycleOverride] = useState(null);
 
   const loadPublicAds = useCallback(async () => {
     try {
       const res = await fetch('/api/public/ads.json', { cache: 'no-store' });
       if (!res.ok) return;
       const data = await res.json();
-      setSnapshot(data);
+      const mergedSettings = normalizeSettings({
+        ...data.settings,
+        siteName: data.settings?.siteName || data.site,
+        rotationMode: data.settings?.rotationMode || data.rotationMode,
+        autoCycleSeconds: data.settings?.autoCycleSeconds ?? data.autoCycleSeconds,
+        globalPointer: data.settings?.globalPointer ?? data.globalPointer
+      });
+      setSnapshot({ ...data, settings: mergedSettings });
     } catch {
       // Keep current state cleanly if offline
     }
@@ -42,13 +52,16 @@ export function App() {
     loadPublicAds();
   }, [loadPublicAds]);
 
-  // Auto-cycle when enabled in site settings
+  const settings = snapshot.settings || DEFAULT_SETTINGS;
+  const isAutoCycling =
+    autoCycleOverride !== null ? autoCycleOverride : settings.rotationMode === 'auto-cycle';
+
   useEffect(() => {
-    if (snapshot.rotationMode !== 'auto-cycle') return undefined;
-    const ms = Math.max(5, Number(snapshot.autoCycleSeconds) || 12) * 1000;
+    if (!isAutoCycling) return undefined;
+    const ms = Math.max(3, Number(settings.autoCycleSeconds) || 12) * 1000;
     const timer = setInterval(() => setPointerOffset((p) => p + 1), ms);
     return () => clearInterval(timer);
-  }, [snapshot.rotationMode, snapshot.autoCycleSeconds]);
+  }, [isAutoCycling, settings.autoCycleSeconds]);
 
   useEffect(() => {
     const onPop = () => setRoute(normalizePath(window.location.pathname));
@@ -57,14 +70,15 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const siteName = settings.siteName || SITE_CONFIG.defaultName;
     if (route === '/') {
-      document.title = "Ads — Unlimited Rotating Ad Stacks | ads";
+      document.title = `Ads — Unlimited Rotating Ad Stacks | ${siteName}`;
     } else if (route === '/researches') {
-      document.title = "Ad's Research — AI Slop, How Ads Work & Benchmarks | ads";
+      document.title = `Ad's Research — AI Slop, How Ads Work & Benchmarks | ${siteName}`;
     } else if (route === '/about') {
-      document.title = "About — Unlimited Ad Stack & Open Access | ads";
+      document.title = `About — Cyclic Ad Stack, Logos & Open Access | ${siteName}`;
     }
-  }, [route]);
+  }, [route, settings.siteName]);
 
   const navigate = (path) => {
     const target = normalizePath(path);
@@ -76,7 +90,7 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const globalPointer = (snapshot.globalPointer || 0) + pointerOffset;
+  const globalPointer = Math.max(0, (settings.globalPointer || 0) + pointerOffset);
   const isAdminRoute = route === '/admin';
 
   return (
@@ -91,8 +105,8 @@ export function App() {
               navigate('/');
             }}
           >
-            <span className="brand-mark">123</span>
-            <span>{snapshot.site || 'ads'}</span>
+            <img src="/logo-mark.svg" alt="" width="34" height="34" className="brand-logo-img" />
+            <span>{settings.siteName || 'ads'}</span>
           </a>
 
           <button
@@ -143,16 +157,23 @@ export function App() {
 
       <main>
         {isAdminRoute ? (
-          <AdminPage onRefreshPublic={loadPublicAds} />
+          <AdminPage
+            onRefreshPublic={loadPublicAds}
+            onNavigate={navigate}
+          />
         ) : route === '/researches' ? (
-          <ResearchesPage snapshot={snapshot} globalPointer={globalPointer} />
+          <ResearchesPage snapshot={snapshot} globalPointer={globalPointer} settings={settings} />
         ) : route === '/about' ? (
-          <AboutPage snapshot={snapshot} globalPointer={globalPointer} onNavigate={navigate} />
+          <AboutPage snapshot={snapshot} globalPointer={globalPointer} settings={settings} onNavigate={navigate} />
         ) : (
           <AdsPage
             snapshot={snapshot}
+            settings={settings}
             globalPointer={globalPointer}
+            isAutoCycling={isAutoCycling}
+            onToggleAutoCycle={() => setAutoCycleOverride((prev) => (prev === null ? !isAutoCycling : !prev))}
             onCycleAll={() => setPointerOffset((p) => p + 1)}
+            onStepPrev={() => setPointerOffset((p) => Math.max(0, p - 1))}
             onNavigate={navigate}
           />
         )}
@@ -164,8 +185,11 @@ export function App() {
             <div className="footer-grid">
               <div>
                 <div className="brand" style={{ marginBottom: '10px' }}>
-                  <span className="brand-mark">123</span>
-                  <span>{snapshot.site || 'ads'}</span>
+                  <img src="/logo-mark.svg" alt="" width="30" height="30" className="brand-logo-img" />
+                  <span>{settings.siteName || 'ads'}</span>
+                  <span className="slot-hint mono" style={{ fontWeight: 500 }}>
+                    1 → 2 → 3 → 1 · Stack &amp; Research
+                  </span>
                 </div>
                 <p style={{ maxWidth: '46ch', fontSize: '0.88rem' }}>
                   Unlimited rotating paragraph ad stacks (<code>1 → 2 → 3 → 1</code>) paired with
@@ -177,40 +201,27 @@ export function App() {
               <div>
                 <div className="footer-title">Pages</div>
                 <ul className="footer-links">
-                  <li>
-                    <a href="/" onClick={(e) => { e.preventDefault(); navigate('/'); }}>
-                      Ads
-                    </a>
-                  </li>
-                  <li>
-                    <a href="/researches" onClick={(e) => { e.preventDefault(); navigate('/researches'); }}>
-                      Ad's Research
-                    </a>
-                  </li>
-                  <li>
-                    <a href="/about" onClick={(e) => { e.preventDefault(); navigate('/about'); }}>
-                      About
-                    </a>
-                  </li>
+                  <li><a href="/" onClick={(e) => { e.preventDefault(); navigate('/'); }}>Ads</a></li>
+                  <li><a href="/researches" onClick={(e) => { e.preventDefault(); navigate('/researches'); }}>Ad's Research</a></li>
+                  <li><a href="/about" onClick={(e) => { e.preventDefault(); navigate('/about'); }}>About</a></li>
                 </ul>
               </div>
 
               <div>
                 <div className="footer-title">Open Access (Bots &amp; AI)</div>
                 <ul className="footer-links">
-                  <li><a href="/robots.txt" target="_blank" rel="noopener noreferrer">robots.txt</a></li>
-                  <li><a href="/sitemap.xml" target="_blank" rel="noopener noreferrer">sitemap.xml</a></li>
-                  <li><a href="/llms.txt" target="_blank" rel="noopener noreferrer">llms.txt</a></li>
-                  <li><a href="/llms-full.txt" target="_blank" rel="noopener noreferrer">llms-full.txt</a></li>
-                  <li><a href="/api/public/ads.json" target="_blank" rel="noopener noreferrer">ads.json API</a></li>
-                  <li><a href="/api/public/meta.json" target="_blank" rel="noopener noreferrer">meta.json API</a></li>
+                  {SITE_CONFIG.openFeeds.slice(0, 6).map((f) => (
+                    <li key={f.path}>
+                      <a href={f.path} target="_blank" rel="noopener noreferrer">{f.label}</a>
+                    </li>
+                  ))}
                 </ul>
               </div>
             </div>
 
             <div className="footer-bottom">
-              <span>© 2026 {snapshot.site || 'ads'} — Open Advertising Stack &amp; Research Publication</span>
-              <span className="mono">Cyclic Pattern: 1 → 2 → 3 → 1</span>
+              <span>© 2026 {settings.siteName || 'ads'} — Open Advertising Stack &amp; Research Publication</span>
+              <span className="mono">Cyclic Pattern: 1 → 2 → 3 → 1 · 28 Cited Sources</span>
             </div>
           </div>
         </footer>

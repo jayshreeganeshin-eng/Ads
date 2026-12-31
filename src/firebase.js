@@ -2,8 +2,9 @@ import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
+import { SITE_CONFIG } from '../shared/siteConfig.js';
 
-export const ADMIN_EMAIL = 'jayshreeganesh.in@gmail.com';
+export const ADMIN_EMAIL = SITE_CONFIG.adminEmail;
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
