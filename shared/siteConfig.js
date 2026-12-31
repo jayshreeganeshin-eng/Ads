@@ -48,7 +48,7 @@ export const DEFAULT_SETTINGS = {
 export function normalizeSettings(raw = {}) {
   const s = raw && typeof raw === 'object' ? raw : {};
   const clampInt = (val, min, max, fallback) => {
-    const n = Number.parseInt(val, 10);
+    const n = typeof val === 'number' ? Math.trunc(val) : Number.parseInt(String(val ?? ''), 10);
     if (!Number.isFinite(n)) return fallback;
     return Math.min(max, Math.max(min, n));
   };
@@ -136,7 +136,7 @@ export const SITE_CONFIG = {
       changefreq: 'hourly',
       title: 'Ads — Unlimited Rotating Ad Stacks | ads',
       description:
-        'Open advertising stack with unlimited cyclic paragraph ad slots (1 → 2 → 3 → 1), infinite scroll, live format detection, and interactive preview controls.'
+        'Open advertising stack with unlimited cyclic paragraph ad slots (1 → 2 → 3 → 1), infinite scroll, clean inline live ad embeds, and automatic format detection.'
     },
     {
       id: 'researches',
@@ -171,3 +171,11 @@ export const SITE_CONFIG = {
     { label: 'meta.json API', path: '/api/public/meta.json', kind: 'JSON', desc: 'Site identity, stack model rules, and permanent bot policy metadata.' }
   ]
 };
+
+export function isAuthorizedAdminUser(user) {
+  if (!user || !user.email) return false;
+  return (
+    user.email.trim().toLowerCase() === SITE_CONFIG.adminEmail.toLowerCase() &&
+    user.emailVerified === true
+  );
+}

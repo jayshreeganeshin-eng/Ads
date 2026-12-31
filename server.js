@@ -9,6 +9,7 @@ import {
   FORMAT_META,
   VALID_FORMATS,
   buildRoundRobinQueue,
+  isValidHttpUrl,
   resolveFormat
 } from './shared/adFormats.js';
 import {
@@ -65,9 +66,11 @@ if (firebaseConfig.projectId && firebaseConfig.firestoreDatabaseId) {
 
 let publicCache = {
   fetchedAt: 0,
+  lastErrorAt: 0,
   payload: null
 };
 let inflightSnapshot = null;
+const ERROR_BACKOFF_MS = 30_000;
 
 function escapeXml(str) {
   return String(str || '')
@@ -139,12 +142,12 @@ async function loadSnapshotFromFirestore() {
           const d = doc.data() || {};
           const links = Array.isArray(d.links)
             ? d.links
-                .filter((l) => l && typeof l.url === 'string' && /^https?:\/\//i.test(l.url))
+                .filter((l) => l && typeof l.url === 'string' && isValidHttpUrl(l.url))
                 .map((l) => ({
-                  label: String(l.label || 'Visit Link').slice(0, 120),
-                  url: String(l.url).slice(0, 2048),
+                  label: String(l.label || 'Visit Link').trim().slice(0, 120) || 'Visit Link',
+                  url: String(l.url).trim().slice(0, 2048),
                   format: VALID_FORMATS.includes(String(l.format || 'auto')) ? String(l.format || 'auto') : 'auto',
-                  size: l.size ? String(l.size).slice(0, 40) : ''
+                  size: l.size ? String(l.size).trim().slice(0, 40) : ''
                 }))
             : [];
           return {
@@ -167,6 +170,7 @@ async function loadSnapshotFromFirestore() {
         .slice(0, settings.maxAdsPerPage || 300);
     } catch (err) {
       console.warn('Firestore public snapshot read failed:', err.message);
+      publicCache.lastErrorAt = now;
       if (publicCache.payload) {
         return publicCache.payload;
       }
@@ -195,7 +199,9 @@ async function loadSnapshotFromFirestore() {
   };
 
   if (readOk) {
-    publicCache = { fetchedAt: now, payload };
+    publicCache = { fetchedAt: now, lastErrorAt: 0, payload };
+  } else {
+    publicCache = { ...publicCache, lastErrorAt: now, payload };
   }
   return payload;
 }
@@ -203,6 +209,9 @@ async function loadSnapshotFromFirestore() {
 async function fetchPublicSnapshot() {
   const now = Date.now();
   if (publicCache.payload && now - publicCache.fetchedAt < CACHE_TTL_MS) {
+    return publicCache.payload;
+  }
+  if (publicCache.payload && publicCache.lastErrorAt && now - publicCache.lastErrorAt < ERROR_BACKOFF_MS) {
     return publicCache.payload;
   }
   if (!inflightSnapshot) {
@@ -240,12 +249,20 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
-app.use((_req, res, next) => {
+app.use((req, res, next) => {
   res.setHeader('X-Bot-Policy', 'all-bots-and-ai-agents-allowed-permanently');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Content-Security-Policy', "object-src 'none'; base-uri 'self'; frame-ancestors 'self'");
+  if (req.method === 'OPTIONS' && req.path.startsWith('/api/public/')) {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.sendStatus(204);
+    return;
+  }
   next();
 });
 
@@ -257,26 +274,36 @@ const openCors = (res, maxAge = 30) => {
 
 app.get('/api/public/ads.json', async (req, res) => {
   openCors(res, 15);
-  const data = await fetchPublicSnapshot();
-  const limitParam = req.query.limit ? Math.min(300, Math.max(1, parseInt(String(req.query.limit), 10) || 100)) : null;
-  const offsetParam = req.query.offset ? Math.max(0, parseInt(String(req.query.offset), 10) || 0) : 0;
+  try {
+    const data = await fetchPublicSnapshot();
+    const rawLimit = req.query.limit !== undefined ? Number.parseInt(String(req.query.limit), 10) : null;
+    const limitParam =
+      rawLimit !== null && Number.isFinite(rawLimit)
+        ? Math.min(300, Math.max(1, rawLimit))
+        : null;
+    const rawOffset = req.query.offset !== undefined ? Number.parseInt(String(req.query.offset), 10) : 0;
+    const offsetParam = Number.isFinite(rawOffset) ? Math.max(0, rawOffset) : 0;
 
-  if (limitParam !== null || offsetParam > 0) {
-    const slice = data.ads.slice(offsetParam, limitParam !== null ? offsetParam + limitParam : undefined);
-    res.json({
-      ...data,
-      pagination: {
-        offset: offsetParam,
-        limit: limitParam ?? data.ads.length,
-        returned: slice.length,
-        total: data.ads.length
-      },
-      ads: slice,
-      combinedRoundRobinQueue: buildRoundRobinQueue(slice, data.globalPointer)
-    });
-    return;
+    if (limitParam !== null || offsetParam > 0) {
+      const slice = data.ads.slice(offsetParam, limitParam !== null ? offsetParam + limitParam : undefined);
+      res.json({
+        ...data,
+        pagination: {
+          offset: offsetParam,
+          limit: limitParam ?? data.ads.length,
+          returned: slice.length,
+          total: data.ads.length
+        },
+        ads: slice,
+        combinedRoundRobinQueue: buildRoundRobinQueue(slice, data.globalPointer)
+      });
+      return;
+    }
+    res.json(data);
+  } catch (err) {
+    console.error('/api/public/ads.json failed:', err.message);
+    res.status(503).json({ error: 'Public ads feed temporarily unavailable' });
   }
-  res.json(data);
 });
 
 app.get('/api/public/research.json', (_req, res) => {
@@ -295,47 +322,52 @@ app.get('/api/public/formats.json', (_req, res) => {
 
 app.get('/api/public/meta.json', async (req, res) => {
   openCors(res, 60);
-  const base = getBaseUrl(req);
-  const snap = await fetchPublicSnapshot();
-  res.json({
-    name: snap.site || SITE_CONFIG.defaultName,
-    tagline: SITE_CONFIG.tagline,
-    description:
-      "Open-access advertising stack displaying unlimited cyclic paragraph ad slots (1 -> 2 -> 3 -> 1) across all 3 public pages alongside verified 2026 Ad's Research covering AI slop, programmatic mechanics, ad platforms, global RPM benchmarks, and 28 cited sources.",
-    logo: {
-      markSvg: `${base}/logo-mark.svg`,
-      lightSvg: `${base}/logo-light.svg`,
-      darkSvg: `${base}/logo-dark.svg`,
-      faviconSvg: `${base}/favicon.svg`,
-      ogImage: `${base}/og-image.png`
-    },
-    pages: SITE_CONFIG.publicPages.map((p) => ({
-      name: p.name,
-      path: p.path,
-      url: `${base}${p.path}`,
-      description: p.description
-    })),
-    botPolicy: {
-      allBotsAllowed: true,
-      aiAgentsAllowed: true,
-      permanent: true,
-      robotsTxt: `${base}/robots.txt`,
-      sitemapXml: `${base}/sitemap.xml`,
-      llmsTxt: `${base}/llms.txt`,
-      llmsFullTxt: `${base}/llms-full.txt`,
-      adsJsonFeed: `${base}/api/public/ads.json`,
-      researchJsonFeed: `${base}/api/public/research.json`,
-      formatsJsonFeed: `${base}/api/public/formats.json`,
-      metaJsonFeed: `${base}/api/public/meta.json`
-    },
-    researchSummary: REPORT_METADATA,
-    stackModel: {
-      rule: SITE_CONFIG.rule,
-      placement: "Interleaved between every paragraph on Ads, Ad's Research, and About + infinite scroll on Ads",
-      rotation: `Repeating cyclic stack: ${SITE_CONFIG.cyclePatternAscii}`,
-      autoOrganize: 'Every paragraph assigned cyclic slot (index % 3) + 1 with auto-detected format badges across 9 standardized units'
-    }
-  });
+  try {
+    const base = getBaseUrl(req);
+    const snap = await fetchPublicSnapshot();
+    res.json({
+      name: snap.site || SITE_CONFIG.defaultName,
+      tagline: SITE_CONFIG.tagline,
+      description:
+        `Open-access advertising stack displaying unlimited cyclic paragraph ad slots (1 -> 2 -> 3 -> 1) across all 3 public pages alongside verified 2026 Ad's Research covering AI slop, programmatic mechanics, ad platforms, global RPM benchmarks, and ${REPORT_METADATA.totalSources} cited sources.`,
+      logo: {
+        markSvg: `${base}/logo-mark.svg`,
+        lightSvg: `${base}/logo-light.svg`,
+        darkSvg: `${base}/logo-dark.svg`,
+        faviconSvg: `${base}/favicon.svg`,
+        ogImage: `${base}/og-image.png`
+      },
+      pages: SITE_CONFIG.publicPages.map((p) => ({
+        name: p.name,
+        path: p.path,
+        url: `${base}${p.path}`,
+        description: p.description
+      })),
+      botPolicy: {
+        allBotsAllowed: true,
+        aiAgentsAllowed: true,
+        permanent: true,
+        robotsTxt: `${base}/robots.txt`,
+        sitemapXml: `${base}/sitemap.xml`,
+        llmsTxt: `${base}/llms.txt`,
+        llmsFullTxt: `${base}/llms-full.txt`,
+        adsJsonFeed: `${base}/api/public/ads.json`,
+        researchJsonFeed: `${base}/api/public/research.json`,
+        formatsJsonFeed: `${base}/api/public/formats.json`,
+        metaJsonFeed: `${base}/api/public/meta.json`
+      },
+      researchSummary: REPORT_METADATA,
+      stackModel: {
+        rule: SITE_CONFIG.rule,
+        placement: "Interleaved between every paragraph on Ads, Ad's Research, and About + infinite scroll on Ads",
+        rotation: `Repeating cyclic stack: ${SITE_CONFIG.cyclePatternAscii}`,
+        autoOrganize: 'Every paragraph assigned cyclic slot (index % 3) + 1 with auto-detected format badges across 9 standardized units'
+      }
+    });
+  } catch (err) {
+    console.error('/api/public/meta.json failed:', err.message);
+    res.status(503).json({ error: 'Metadata feed temporarily unavailable' });
+  }
 });
 
 app.get('/robots.txt', (req, res) => {
@@ -387,16 +419,17 @@ ${urls
 
 app.get('/llms.txt', async (req, res) => {
   openCors(res, 300);
-  const base = getBaseUrl(req);
-  const snap = await fetchPublicSnapshot();
-  res.type('text/plain').send(
+  try {
+    const base = getBaseUrl(req);
+    const snap = await fetchPublicSnapshot();
+    res.type('text/plain').send(
 `# ${snap.site || SITE_CONFIG.defaultName} — Unlimited Rotating Ad Stacks & 2026 Ad's Research
 
 Open-access advertising stack and research publication designed to show unlimited rotating paragraph-based ad slots (${SITE_CONFIG.cyclePatternAscii}) between every paragraph across all 3 public pages.
 
 ## Public Pages (3)
-- [Ads](${base}/): Unlimited infinite-scroll cyclic ad stack (Stack Cards, All Links Table, format/category filters, search, and interactive preview mode).
-- [Ad's Research](${base}/researches): ${REPORT_METADATA.edition} research covering AI slop, how ad companies & RTB auctions work, interactive charts, regulation timeline, compliance checklist, RPM calculator, 15 ad platforms, 26 Tier 1-3 countries, 28 glossary terms, and ${REPORT_METADATA.totalSources} cited sources.
+- [Ads](${base}/): Unlimited infinite-scroll cyclic ad stack with clean inline live ad embeds and bottom overview metrics.
+- [Ad's Research](${base}/researches): ${REPORT_METADATA.edition} research covering AI slop, how ad companies & RTB auctions work, interactive charts, regulation timeline, compliance checklist, RPM calculator, ${PLATFORMS.length} ad platforms, ${COUNTRIES.length} Tier 1-3 countries, ${AD_GLOSSARY.length} glossary terms, and ${REPORT_METADATA.totalSources} cited sources.
 - [About](${base}/about): Overview of the "ads" website, cyclic ad-slot engine, logo system, auto format detector, and permanent open bot/AI access policy.
 
 ## Open Machine-Readable Feeds
@@ -417,20 +450,25 @@ ${snap.ads
   .map((a, i) => `- Slot ${i + 1}: ${a.title || a.category} (${a.links.length} link(s)) — ${a.paragraph.slice(0, 140)}`)
   .join('\n') || '- No active ads currently published in Firestore. Compact placeholders render between paragraphs and visitors can toggle an illustrative local preview.'}
 `
-  );
+    );
+  } catch (err) {
+    console.error('/llms.txt failed:', err.message);
+    res.status(503).type('text/plain').send('Temporarily unavailable');
+  }
 });
 
 app.get('/llms-full.txt', async (req, res) => {
   openCors(res, 300);
-  const base = getBaseUrl(req);
-  const snap = await fetchPublicSnapshot();
-  res.type('text/plain').send(
+  try {
+    const base = getBaseUrl(req);
+    const snap = await fetchPublicSnapshot();
+    res.type('text/plain').send(
 `# ${snap.site || SITE_CONFIG.defaultName} — Full Context Digest for AI Agents & Crawlers
 
 Site: ${base}/
 Edition: ${REPORT_METADATA.edition}
 Cycle Pattern: ${SITE_CONFIG.cyclePatternAscii}
-Sources Cited: ${REPORT_METADATA.totalSources}
+Sources Cited: ${SOURCES_LIST.length}
 
 ## Public Pages (3)
 ${SITE_CONFIG.publicPages.map((p, i) => `${i + 1}. ${p.name} (${base}${p.path}) — ${p.description}`).join('\n')}
@@ -456,7 +494,11 @@ Permanent open access on public pages and feeds (no CAPTCHA, no login wall, wild
 ## Live Active Ads Queue (${snap.totalActiveAds} active, ${snap.totalStackedLinks} links)
 ${JSON.stringify(snap.ads, null, 2)}
 `
-  );
+    );
+  } catch (err) {
+    console.error('/llms-full.txt failed:', err.message);
+    res.status(503).type('text/plain').send('Temporarily unavailable');
+  }
 });
 
 app.get('/health', (_req, res) => {
@@ -511,7 +553,7 @@ if (fs.existsSync(distDir)) {
 function renderRouteHtml(reqPath, base) {
   if (!baseIndexHtml) return null;
   const clean = (reqPath || '/').replace(/\/+$/, '') || '/';
-  const isAdmin = clean === '/admin' || clean.startsWith('/admin/');
+  const isAdmin = clean === '/admin';
   const pageDef = SITE_CONFIG.publicPages.find((p) => p.path === clean);
 
   const title = isAdmin
@@ -543,21 +585,26 @@ function renderRouteHtml(reqPath, base) {
         ...(clean === '/researches'
           ? {
               headline: REPORT_METADATA.title,
-              dateModified: REPORT_METADATA.lastUpdated
+              dateModified: REPORT_METADATA.lastUpdated,
+              author: {
+                '@type': 'Organization',
+                name: SITE_CONFIG.defaultName,
+                url: base
+              }
             }
           : {})
       }).replace(/</g, '\\u003c')
     : null;
 
   let html = baseIndexHtml;
-  html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
+  html = html.replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${escapeHtml(title)}</title>`);
   html = html.replace(
     /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
-    `<meta name="description" content="${escapeHtml(description)}" />`
+    () => `<meta name="description" content="${escapeHtml(description)}" />`
   );
   html = html.replace(
     /<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/i,
-    `<meta name="robots" content="${robots}" />`
+    () => `<meta name="robots" content="${robots}" />`
   );
   const headExtras = [
     `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
@@ -573,7 +620,7 @@ function renderRouteHtml(reqPath, base) {
     .filter(Boolean)
     .join('\n    ');
 
-  return html.replace('</head>', `    ${headExtras}\n  </head>`);
+  return html.replace('</head>', () => `    ${headExtras}\n  </head>`);
 }
 
 app.use((req, res) => {
@@ -598,6 +645,11 @@ app.use((req, res) => {
 
 const server = app.listen(PORT, HOST, () => {
   console.log(`Server listening at http://localhost:${PORT}`);
+});
+
+server.on('error', (err) => {
+  console.error('Server failed to start:', err.message);
+  process.exit(1);
 });
 
 for (const signal of ['SIGTERM', 'SIGINT']) {

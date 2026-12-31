@@ -1,10 +1,13 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { AdsPage } from './pages/AdsPage';
 import { ResearchesPage } from './pages/ResearchesPage';
 import { AboutPage } from './pages/AboutPage';
-import { AdminPage } from './pages/AdminPage';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { REPORT_METADATA } from './data/researchData';
 import { DEFAULT_SETTINGS, SITE_CONFIG, normalizeSettings } from '../shared/siteConfig.js';
+
+const AdminPage = lazy(() => import('./pages/AdminPage'));
 
 function normalizePath(p) {
   const clean = (p || '/').replace(/\/+$/, '') || '/';
@@ -14,9 +17,36 @@ function normalizePath(p) {
   return clean;
 }
 
+function NotFoundPage({ onNavigate }) {
+  return (
+    <section className="section">
+      <div className="container" style={{ maxWidth: '600px', textAlign: 'center', padding: '48px 16px' }}>
+        <div className="section-kicker">Error 404</div>
+        <h1>Page not found</h1>
+        <p>
+          The requested page does not exist. Jump back to the unlimited ad stack, read the 2026
+          research report, or learn how the platform works.
+        </p>
+        <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-primary" onClick={() => onNavigate('/')}>
+            Browse Ads
+          </button>
+          <button type="button" className="btn" onClick={() => onNavigate('/researches')}>
+            Ad's Research
+          </button>
+          <button type="button" className="btn" onClick={() => onNavigate('/about')}>
+            About
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function App() {
   const [route, setRoute] = useState(() => normalizePath(window.location.pathname));
   const [menuOpen, setMenuOpen] = useState(false);
+  const headerRef = useRef(null);
   const [snapshot, setSnapshot] = useState({
     site: DEFAULT_SETTINGS.siteName,
     rotationMode: DEFAULT_SETTINGS.rotationMode,
@@ -52,6 +82,17 @@ export function App() {
     loadPublicAds();
   }, [loadPublicAds]);
 
+  // Refresh snapshot when returning to the tab so admin edits reflect promptly
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        loadPublicAds();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [loadPublicAds]);
+
   const settings = snapshot.settings || DEFAULT_SETTINGS;
   const isAutoCycling =
     autoCycleOverride !== null ? autoCycleOverride : settings.rotationMode === 'auto-cycle';
@@ -64,23 +105,51 @@ export function App() {
   }, [isAutoCycling, settings.autoCycleSeconds]);
 
   useEffect(() => {
-    const onPop = () => setRoute(normalizePath(window.location.pathname));
+    const onPop = () => {
+      setRoute(normalizePath(window.location.pathname));
+      setMenuOpen(false);
+    };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
+  // Close mobile menu on Escape or outside click
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    const onClickOutside = (e) => {
+      if (headerRef.current && !headerRef.current.contains(e.target)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onClickOutside);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onClickOutside);
+    };
+  }, [menuOpen]);
+
   useEffect(() => {
     const siteName = settings.siteName || SITE_CONFIG.defaultName;
-    if (route === '/') {
-      document.title = `Ads — Unlimited Rotating Ad Stacks | ${siteName}`;
-    } else if (route === '/researches') {
-      document.title = `Ad's Research — AI Slop, How Ads Work & Benchmarks | ${siteName}`;
-    } else if (route === '/about') {
-      document.title = `About — Cyclic Ad Stack, Logos & Open Access | ${siteName}`;
+    const pageDef = SITE_CONFIG.publicPages.find((p) => p.path === route);
+    const metaDesc = document.querySelector('meta[name="description"]');
+    if (route === '/admin') {
+      document.title = `Restricted Panel — ${siteName}`;
+    } else if (pageDef) {
+      document.title = pageDef.title.replace(/\| ads$/, `| ${siteName}`);
+      if (metaDesc) metaDesc.setAttribute('content', pageDef.description);
+    } else {
+      document.title = `Page Not Found — ${siteName}`;
+      if (metaDesc) {
+        metaDesc.setAttribute('content', 'The requested page does not exist.');
+      }
     }
   }, [route, settings.siteName]);
 
-  const navigate = (path) => {
+  const navigate = useCallback((path) => {
     const target = normalizePath(path);
     if (window.location.pathname !== target) {
       window.history.pushState({}, '', target);
@@ -88,14 +157,19 @@ export function App() {
     setRoute(target);
     setMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }, []);
 
   const globalPointer = Math.max(0, (settings.globalPointer || 0) + pointerOffset);
   const isAdminRoute = route === '/admin';
+  const isKnownPublicRoute = route === '/' || route === '/researches' || route === '/about';
 
   return (
     <div className="app-shell">
-      <header className="site-header">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
+
+      <header className="site-header" ref={headerRef}>
         <div className="container header-inner">
           <a
             href="/"
@@ -114,16 +188,22 @@ export function App() {
             className="menu-toggle"
             aria-label="Toggle navigation menu"
             aria-expanded={menuOpen}
+            aria-controls="primary-navigation"
             onClick={() => setMenuOpen((o) => !o)}
           >
             {menuOpen ? <X size={18} /> : <Menu size={18} />}
           </button>
 
           {/* Strictly 3 public pages — Admin Panel is hidden */}
-          <nav className={`main-nav ${menuOpen ? 'open' : ''}`} aria-label="Primary navigation">
+          <nav
+            id="primary-navigation"
+            className={`main-nav ${menuOpen ? 'open' : ''}`}
+            aria-label="Primary navigation"
+          >
             <a
               href="/"
               className={`nav-link ${route === '/' ? 'active' : ''}`}
+              aria-current={route === '/' ? 'page' : undefined}
               onClick={(e) => {
                 e.preventDefault();
                 navigate('/');
@@ -134,6 +214,7 @@ export function App() {
             <a
               href="/researches"
               className={`nav-link ${route === '/researches' ? 'active' : ''}`}
+              aria-current={route === '/researches' ? 'page' : undefined}
               onClick={(e) => {
                 e.preventDefault();
                 navigate('/researches');
@@ -144,6 +225,7 @@ export function App() {
             <a
               href="/about"
               className={`nav-link ${route === '/about' ? 'active' : ''}`}
+              aria-current={route === '/about' ? 'page' : undefined}
               onClick={(e) => {
                 e.preventDefault();
                 navigate('/about');
@@ -155,31 +237,43 @@ export function App() {
         </div>
       </header>
 
-      <main>
-        {isAdminRoute ? (
-          <AdminPage
-            onRefreshPublic={loadPublicAds}
-            onNavigate={navigate}
-          />
-        ) : route === '/researches' ? (
-          <ResearchesPage snapshot={snapshot} globalPointer={globalPointer} settings={settings} />
-        ) : route === '/about' ? (
-          <AboutPage snapshot={snapshot} globalPointer={globalPointer} settings={settings} onNavigate={navigate} />
-        ) : (
-          <AdsPage
-            snapshot={snapshot}
-            settings={settings}
-            globalPointer={globalPointer}
-            isAutoCycling={isAutoCycling}
-            onToggleAutoCycle={() => setAutoCycleOverride((prev) => (prev === null ? !isAutoCycling : !prev))}
-            onCycleAll={() => setPointerOffset((p) => p + 1)}
-            onStepPrev={() => setPointerOffset((p) => Math.max(0, p - 1))}
-            onNavigate={navigate}
-          />
-        )}
+      <main id="main-content">
+        <ErrorBoundary>
+          {isAdminRoute ? (
+            <Suspense
+              fallback={
+                <section className="section">
+                  <div className="container">
+                    <div className="card" style={{ maxWidth: '540px', margin: '0 auto', textAlign: 'center' }}>
+                      Loading restricted admin panel…
+                    </div>
+                  </div>
+                </section>
+              }
+            >
+              <AdminPage onRefreshPublic={loadPublicAds} onNavigate={navigate} />
+            </Suspense>
+          ) : route === '/researches' ? (
+            <ResearchesPage snapshot={snapshot} globalPointer={globalPointer} settings={settings} />
+          ) : route === '/about' ? (
+            <AboutPage snapshot={snapshot} globalPointer={globalPointer} settings={settings} onNavigate={navigate} />
+          ) : route === '/' ? (
+            <AdsPage
+              snapshot={snapshot}
+              settings={settings}
+              globalPointer={globalPointer}
+              isAutoCycling={isAutoCycling}
+              onToggleAutoCycle={() => setAutoCycleOverride((prev) => (prev === null ? !isAutoCycling : !prev))}
+              onCycleAll={() => setPointerOffset((p) => p + 1)}
+              onNavigate={navigate}
+            />
+          ) : (
+            <NotFoundPage onNavigate={navigate} />
+          )}
+        </ErrorBoundary>
       </main>
 
-      {!isAdminRoute ? (
+      {!isAdminRoute && isKnownPublicRoute ? (
         <footer className="site-footer">
           <div className="container">
             <div className="footer-grid">
@@ -188,11 +282,11 @@ export function App() {
                   <img src="/logo-mark.svg" alt="" width="30" height="30" className="brand-logo-img" />
                   <span>{settings.siteName || 'ads'}</span>
                   <span className="slot-hint mono" style={{ fontWeight: 500 }}>
-                    1 → 2 → 3 → 1 · Stack &amp; Research
+                    {SITE_CONFIG.cyclePattern} · Stack &amp; Research
                   </span>
                 </div>
                 <p style={{ maxWidth: '46ch', fontSize: '0.88rem' }}>
-                  Unlimited rotating paragraph ad stacks (<code>1 → 2 → 3 → 1</code>) paired with
+                  Unlimited rotating paragraph ad stacks (<code>{SITE_CONFIG.cyclePattern}</code>) paired with
                   verified 2026 research on how advertising companies work and how AI slop impacts
                   digital media.
                 </p>
@@ -209,8 +303,8 @@ export function App() {
 
               <div>
                 <div className="footer-title">Open Access (Bots &amp; AI)</div>
-                <ul className="footer-links">
-                  {SITE_CONFIG.openFeeds.slice(0, 6).map((f) => (
+                <ul className="footer-links footer-links-grid">
+                  {SITE_CONFIG.openFeeds.map((f) => (
                     <li key={f.path}>
                       <a href={f.path} target="_blank" rel="noopener noreferrer">{f.label}</a>
                     </li>
@@ -221,7 +315,9 @@ export function App() {
 
             <div className="footer-bottom">
               <span>© 2026 {settings.siteName || 'ads'} — Open Advertising Stack &amp; Research Publication</span>
-              <span className="mono">Cyclic Pattern: 1 → 2 → 3 → 1 · 28 Cited Sources</span>
+              <span className="mono">
+                Cyclic Pattern: {SITE_CONFIG.cyclePattern} · {REPORT_METADATA.totalSources} Cited Sources
+              </span>
             </div>
           </div>
         </footer>

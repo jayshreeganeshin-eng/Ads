@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { RefreshCw, ExternalLink, Copy, Check } from 'lucide-react';
+import { Check, Copy, ExternalLink, RefreshCw } from 'lucide-react';
 import { AdSlot } from '../components/AdSlot';
-import { ABOUT_PARAGRAPHS, BRAND_SYSTEM } from '../data/researchData';
+import { ABOUT_PARAGRAPHS, BRAND_SYSTEM, REPORT_METADATA } from '../data/researchData';
 import { FORMAT_META, detectAdFormat } from '../utils/adFormats';
 import { DEFAULT_SETTINGS, SITE_CONFIG } from '../../shared/siteConfig.js';
 
@@ -13,30 +13,41 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
 
   const [demoStep, setDemoStep] = useState(0);
   const [testInput, setTestInput] = useState('https://example.com/banner-728x90-promo');
-  const [previewFeed, setPreviewFeed] = useState({ path: null, content: '', loading: false });
+  const [previewFeed, setPreviewFeed] = useState({ path: null, content: '', loading: false, error: false });
   const [copiedPath, setCopiedPath] = useState('');
+  const [copyError, setCopyError] = useState('');
 
   const demoDetected = detectAdFormat({ url: testInput, raw: testInput });
   const demoMeta = FORMAT_META[demoDetected.format] || FORMAT_META.smartlink;
 
   const loadFeed = async (feedPath) => {
-    setPreviewFeed({ path: feedPath, content: 'Loading live feed…', loading: true });
+    setPreviewFeed({ path: feedPath, content: 'Loading live feed…', loading: true, error: false });
     try {
       const res = await fetch(feedPath);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
-      setPreviewFeed({ path: feedPath, content: text, loading: false });
+      setPreviewFeed({ path: feedPath, content: text, loading: false, error: false });
     } catch (err) {
-      setPreviewFeed({ path: feedPath, content: `Unable to load feed: ${err.message}`, loading: false });
+      setPreviewFeed({
+        path: feedPath,
+        content: `Unable to load feed: ${err.message}`,
+        loading: false,
+        error: true
+      });
     }
   };
 
   const copyFeedUrl = async (feedPath) => {
+    setCopyError('');
     try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard API unavailable');
+      }
       await navigator.clipboard.writeText(`${window.location.origin}${feedPath}`);
       setCopiedPath(feedPath);
       setTimeout(() => setCopiedPath(''), 1800);
     } catch {
-      // Clipboard blocked in non-HTTPS context
+      setCopyError(`Copy manually: ${window.location.origin}${feedPath}`);
     }
   };
 
@@ -44,11 +55,15 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
     <>
       <section className="hero">
         <div className="container">
-          <div className="hero-eyebrow">Page 3 of 3 · About “ads” &amp; Brand System</div>
+          <div className="hero-eyebrow">
+            Page 3 of 3 · About “{cfg.siteName || 'ads'}” &amp; Brand System
+          </div>
           <h1>About this open advertising stack and cyclic paragraph engine.</h1>
           <p className="hero-lead">
             Learn why this website exists, how unlimited ads rotate evenly between every paragraph
-            across all three public pages, and how crawlers and AI agents access live feeds openly.
+            across all three public pages, and how crawlers and AI agents access{' '}
+            {SITE_CONFIG.openFeeds.length} open feeds alongside {REPORT_METADATA.totalSources} verified
+            sources.
           </p>
           <div className="hero-actions">
             <button type="button" className="btn btn-primary" onClick={() => onNavigate('/')}>
@@ -68,7 +83,7 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
         <div className="container">
           <div className="editorial-flow">
             {ABOUT_PARAGRAPHS.map((para, idx) => (
-              <React.Fragment key={idx}>
+              <React.Fragment key={para.heading}>
                 <h2 className="editorial-subheading">{para.heading}</h2>
                 <div className="editorial-pair">
                   <p className="editorial-paragraph">{para.text}</p>
@@ -97,17 +112,17 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
           </div>
 
           <div className="cards-grid-2" style={{ marginBottom: '18px' }}>
-            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <img src="/logo-light.svg" alt="ads light logo lockup" style={{ height: '54px', width: 'auto', alignSelf: 'flex-start' }} />
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <div className="card brand-preview-card">
+              <img src="/logo-light.svg" alt="ads light logo lockup" className="brand-lockup-img" />
+              <div className="brand-download-row">
                 <a href="/logo-light.svg" target="_blank" rel="noopener noreferrer" className="btn btn-sm">logo-light.svg</a>
                 <a href="/logo-mark.svg" target="_blank" rel="noopener noreferrer" className="btn btn-sm">logo-mark.svg</a>
                 <a href="/favicon.svg" target="_blank" rel="noopener noreferrer" className="btn btn-sm">favicon.svg</a>
               </div>
             </div>
-            <div className="card" style={{ background: '#141413', color: '#faf9f6', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <img src="/logo-dark.svg" alt="ads dark logo lockup" style={{ height: '54px', width: 'auto', alignSelf: 'flex-start' }} />
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <div className="card brand-preview-card brand-preview-dark">
+              <img src="/logo-dark.svg" alt="ads dark logo lockup" className="brand-lockup-img" />
+              <div className="brand-download-row">
                 <a href="/logo-dark.svg" target="_blank" rel="noopener noreferrer" className="btn btn-sm">logo-dark.svg</a>
                 <a href="/icon-512.png" target="_blank" rel="noopener noreferrer" className="btn btn-sm">icon-512.png</a>
                 <a href="/og-image.png" target="_blank" rel="noopener noreferrer" className="btn btn-sm">og-image.png</a>
@@ -117,19 +132,10 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
 
           <div className="cards-grid-3" style={{ marginBottom: '18px' }}>
             {BRAND_SYSTEM.colors.map((c) => (
-              <div key={c.hex} className="card" style={{ padding: '14px', display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <span
-                  style={{
-                    width: '38px',
-                    height: '38px',
-                    borderRadius: '8px',
-                    background: c.hex,
-                    border: '1px solid var(--border-strong)',
-                    flexShrink: 0
-                  }}
-                />
+              <div key={c.hex} className="card swatch-card">
+                <span className="swatch-chip" style={{ background: c.hex }} aria-hidden="true" />
                 <div>
-                  <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>{c.name}</div>
+                  <div className="swatch-name">{c.name}</div>
                   <div className="slot-hint mono">{c.hex}</div>
                   <div className="slot-hint">{c.role}</div>
                 </div>
@@ -153,27 +159,24 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
         <div className="container cards-grid-2">
           <div className="card">
             <div className="section-kicker">Interactive Demo</div>
-            <h3>Cyclic stack stepper (1 → 2 → 3 → 1)</h3>
+            <h3>Cyclic stack stepper ({SITE_CONFIG.cyclePattern})</h3>
             <p>
               Each click advances the active slot pointer while repeating the cycle endlessly so
               every ad placement receives balanced rotation.
             </p>
-            <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
-              {[1, 2, 3].map((slot, idx) => (
-                <div
-                  key={slot}
-                  className="stat-item"
-                  style={{
-                    flex: 1,
-                    textAlign: 'center',
-                    border: demoStep % 3 === idx ? '2px solid var(--accent)' : '1px solid var(--border)',
-                    background: demoStep % 3 === idx ? 'var(--accent-soft)' : 'var(--bg)'
-                  }}
-                >
-                  <div className="stat-value">Slot {slot}</div>
-                  <div className="stat-label">{demoStep % 3 === idx ? 'Active Now' : 'Queued'}</div>
-                </div>
-              ))}
+            <div className="demo-slots-row">
+              {[1, 2, 3].map((slot, idx) => {
+                const isActive = demoStep % 3 === idx;
+                return (
+                  <div
+                    key={slot}
+                    className={`stat-item demo-slot-box ${isActive ? 'is-active' : ''}`}
+                  >
+                    <div className="stat-value">Slot {slot}</div>
+                    <div className="stat-label">{isActive ? 'Active Now' : 'Queued'}</div>
+                  </div>
+                );
+              })}
             </div>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => setDemoStep((s) => s + 1)}>
               <RefreshCw size={14} />
@@ -198,7 +201,7 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
                 onChange={(e) => setTestInput(e.target.value)}
               />
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <div className="detector-output" aria-live="polite">
               <span className="format-badge">Detected: {demoMeta.label}</span>
               <span className="slot-hint mono">Size: {demoDetected.size || demoMeta.shortDim}</span>
             </div>
@@ -212,14 +215,20 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
             <div className="section-kicker">Open Access (Bots &amp; AI Agents)</div>
             <h2>Public machine-readable feeds</h2>
             <p>
-              All 8 endpoints below are permanently open with wildcard CORS and zero CAPTCHA gates.
+              All {SITE_CONFIG.openFeeds.length} endpoints below are permanently open with wildcard CORS and zero CAPTCHA gates.
             </p>
           </div>
 
+          {copyError ? (
+            <div className="alert alert-warn" role="status">
+              {copyError}
+            </div>
+          ) : null}
+
           <div className="cards-grid-3" style={{ marginBottom: '18px' }}>
             {SITE_CONFIG.openFeeds.map((feed) => (
-              <div key={feed.path} className="card" style={{ padding: '16px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+              <div key={feed.path} className="card feed-card">
+                <div className="label-row" style={{ marginBottom: '4px' }}>
                   <strong>{feed.label}</strong>
                   <span className="slot-tag slot-tag-neutral">{feed.kind}</span>
                 </div>
@@ -254,12 +263,14 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
                 <button
                   type="button"
                   className="btn btn-sm"
-                  onClick={() => setPreviewFeed({ path: null, content: '', loading: false })}
+                  onClick={() => setPreviewFeed({ path: null, content: '', loading: false, error: false })}
                 >
                   Close Preview
                 </button>
               </div>
-              <pre className="preview-box">{previewFeed.content}</pre>
+              <pre className={`preview-box ${previewFeed.error ? 'preview-box-error' : ''}`}>
+                {previewFeed.content}
+              </pre>
             </div>
           ) : null}
 

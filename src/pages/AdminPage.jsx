@@ -1,9 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import {
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut
-} from 'firebase/auth';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
 import {
   addDoc,
   collection,
@@ -11,154 +7,46 @@ import {
   doc,
   onSnapshot,
   setDoc,
-  updateDoc
+  updateDoc,
+  writeBatch
 } from 'firebase/firestore';
 import {
-  LogOut,
-  Plus,
-  Trash2,
-  Pause,
-  Play,
-  RefreshCw,
-  Download,
-  Upload,
-  Wand2,
-  Copy,
-  ArrowUp,
-  ArrowDown,
   ExternalLink,
-  Save,
-  RotateCcw,
-  Sliders,
   LayoutGrid,
+  LogOut,
   Megaphone,
-  Search
+  Save,
+  Sliders,
+  Wand2
 } from 'lucide-react';
+import { OperationType, auth, db, logFirestoreError } from '../firebase';
+import { FORMAT_META, parseSmartPaste, resolveFormat } from '../utils/adFormats';
+import { DEFAULT_SETTINGS, isAuthorizedAdminUser, normalizeSettings } from '../../shared/siteConfig.js';
 import {
-  ADMIN_EMAIL,
-  OperationType,
-  auth,
-  authPersistenceReady,
-  db,
-  googleProvider,
-  googleSwitchAccountProvider,
-  handleFirestoreError
-} from '../firebase';
-import { FORMAT_META, VALID_FORMATS, detectAdFormat, parseSmartPaste, resolveFormat } from '../utils/adFormats';
-import { DEFAULT_SETTINGS, normalizeSettings } from '../../shared/siteConfig.js';
-
-const EMPTY_LINK = { label: '', url: '', format: 'auto', size: '' };
-
-const STARTER_ADS = [
-  {
-    title: 'Global Display Banner Stack',
-    category: 'Display',
-    paragraph: 'High-viewability responsive leaderboard and inline rectangle rotation designed for desktop and mobile paragraph breaks.',
-    links: [
-      { label: 'Banner 728x90 Sample', url: 'https://example.com/ads/leaderboard-728x90', format: 'banner', size: '728x90' },
-      { label: 'Rectangle 300x250 Sample', url: 'https://example.com/ads/rectangle-300x250', format: 'rectangle', size: '300x250' },
-      { label: 'Square 300x300 Sample', url: 'https://example.com/ads/square-300x300', format: 'square', size: '300x300' }
-    ]
-  },
-  {
-    title: 'Editorial Native Sponsor Stack',
-    category: 'Native',
-    paragraph: 'Clean in-feed sponsor recommendations blending naturally with research paragraphs and explicitly labeled as sponsored content.',
-    links: [
-      { label: 'Native Card Offer 1', url: 'https://example.com/ads/native-feed-1', format: 'native', size: 'Responsive' },
-      { label: 'Native Card Offer 2', url: 'https://example.com/ads/native-feed-2', format: 'native', size: 'Responsive' }
-    ]
-  },
-  {
-    title: 'Video & Fullscreen Unit Stack',
-    category: 'Video',
-    paragraph: 'Premium outstream video and frequency-capped interstitial formats optimized for high Tier 1 engagement.',
-    links: [
-      { label: 'Video Outstream Slot', url: 'https://example.com/ads/video-outstream', format: 'video', size: '16:9' },
-      { label: 'Fullscreen Interstitial', url: 'https://example.com/ads/fullscreen-interstitial', format: 'full', size: 'Full' }
-    ]
-  },
-  {
-    title: 'Multi-Geo Smartlink Queue',
-    category: 'Smartlink',
-    paragraph: 'Adaptive smartlinks that route global visitors across Tier 1, Tier 2, and Tier 3 demand sources automatically.',
-    links: [
-      { label: 'Global Smartlink A', url: 'https://example.com/ads/smartlink-global-a', format: 'smartlink', size: 'Smartlink' },
-      { label: 'Global Smartlink B', url: 'https://example.com/ads/smartlink-global-b', format: 'smartlink', size: 'Smartlink' }
-    ]
-  },
-  {
-    title: 'Sidebar Skyscraper Stack',
-    category: 'Display',
-    paragraph: 'Tall vertical 160x600 and 300x600 placements built to stay visible beside long-form industry research sections.',
-    links: [
-      { label: 'Skyscraper 160x600', url: 'https://example.com/ads/skyscraper-160x600', format: 'skyscraper', size: '160x600' },
-      { label: 'Halfpage 300x600', url: 'https://example.com/ads/halfpage-300x600', format: 'skyscraper', size: '300x600' }
-    ]
-  },
-  {
-    title: 'Popunder / Modal Fallback',
-    category: 'Fallback',
-    paragraph: 'Secondary high-fill popup fallback slot kept optional and frequency-capped for broad global traffic coverage.',
-    links: [
-      { label: 'Popup Fallback Slot', url: 'https://example.com/ads/popup-fallback', format: 'popup', size: 'Popup' }
-    ]
-  }
-];
-
-function buildSettingsPayload(settings, ownerId) {
-  const s = normalizeSettings(settings);
-  return {
-    ownerId,
-    siteName: s.siteName,
-    rotationMode: s.rotationMode,
-    autoCycleSeconds: s.autoCycleSeconds,
-    globalPointer: s.globalPointer,
-    botsAllowed: true,
-    initialSlots: s.initialSlots,
-    loadMoreStep: s.loadMoreStep,
-    paragraphFrequency: s.paragraphFrequency,
-    maxAdsPerPage: s.maxAdsPerPage,
-    cardDensity: s.cardDensity,
-    showHeroOnTop: false,
-    showStreamSection: s.showStreamSection,
-    showParagraphAds: s.showParagraphAds,
-    showEmptyPlaceholders: s.showEmptyPlaceholders,
-    showFiltersBar: false,
-    showAutoLoadScroll: s.showAutoLoadScroll,
-    showStatsStrip: s.showStatsStrip,
-    showAdBadges: false,
-    showResearchAds: s.showResearchAds,
-    showAboutAds: s.showAboutAds,
-    showPreviewButton: s.showPreviewButton,
-    defaultViewMode: s.defaultViewMode,
-    defaultCategory: s.defaultCategory,
-    defaultFormat: s.defaultFormat,
-    wholeCardClickable: s.wholeCardClickable,
-    openInNewTab: s.openInNewTab,
-    showCtaFullWidth: s.showCtaFullWidth,
-    autoAdvanceOnClick: s.autoAdvanceOnClick,
-    ctaDefaultLabel: s.ctaDefaultLabel,
-    clickHintText: s.clickHintText,
-    heroEyebrow: s.heroEyebrow,
-    heroTitle: s.heroTitle,
-    heroSubtitle: s.heroSubtitle,
-    streamTitle: s.streamTitle,
-    activeNotice: s.activeNotice,
-    updatedAt: Date.now()
-  };
-}
+  EMPTY_LINK,
+  STARTER_ADS,
+  buildSettingsPayload,
+  chunkArray,
+  clampPriority,
+  sanitizeLinks
+} from '../components/admin/adminConstants';
+import { AdminLogin } from '../components/admin/AdminLogin';
+import { AdminAdEditor } from '../components/admin/AdminAdEditor';
+import { AdminAdList } from '../components/admin/AdminAdList';
+import { AdminBehaviorTab, AdminLayoutTab } from '../components/admin/AdminSettingsTabs';
+import { AdminToolsTab } from '../components/admin/AdminToolsTab';
 
 export function AdminPage({ onRefreshPublic, onNavigate }) {
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
-  const [authError, setAuthError] = useState('');
   const [showOpenLink, setShowOpenLink] = useState(false);
 
   const [tab, setTab] = useState('ads');
   const [ads, setAds] = useState([]);
   const [settingsOwnerId, setSettingsOwnerId] = useState(null);
   const [settings, setSettings] = useState({ ...DEFAULT_SETTINGS });
+  const [settingsDirty, setSettingsDirty] = useState(false);
+  const settingsDirtyRef = useRef(false);
 
   // Ad editor state
   const [mode, setMode] = useState('single');
@@ -180,9 +68,11 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
   const [notice, setNotice] = useState({ type: '', text: '' });
   const [busy, setBusy] = useState(false);
 
-  const isAdmin = Boolean(
-    user && user.email === ADMIN_EMAIL && user.emailVerified
-  );
+  const isAdmin = isAuthorizedAdminUser(user);
+
+  useEffect(() => {
+    settingsDirtyRef.current = settingsDirty;
+  }, [settingsDirty]);
 
   useEffect(() => {
     const robots = document.querySelector('meta[name="robots"]');
@@ -195,10 +85,15 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
   }, []);
 
   useEffect(() => {
-    const url = new URL(window.location.href);
-    if (url.hostname === '127.0.0.1') {
-      url.hostname = 'localhost';
-      window.location.replace(url.toString());
+    try {
+      const url = new URL(window.location.href);
+      if (url.hostname === '127.0.0.1') {
+        url.hostname = 'localhost';
+        window.location.replace(url.toString());
+        return;
+      }
+    } catch {
+      // Ignore malformed location edge cases
     }
     if (window.self !== window.top) {
       setShowOpenLink(true);
@@ -218,7 +113,7 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
       unsubAds = null;
       unsubSettings = null;
 
-      if (!u || u.email !== ADMIN_EMAIL || !u.emailVerified) {
+      if (!isAuthorizedAdminUser(u)) {
         setAds([]);
         return;
       }
@@ -233,7 +128,7 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
         },
         (err) => {
           setNotice({ type: 'error', text: err.message });
-          handleFirestoreError(err, OperationType.LIST, 'ads');
+          logFirestoreError(err, OperationType.LIST, 'ads');
         }
       );
 
@@ -243,11 +138,15 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
           if (snap.exists()) {
             const d = snap.data();
             if (d.ownerId) setSettingsOwnerId(d.ownerId);
-            setSettings(normalizeSettings(d));
+            // Do not wipe out unsaved form edits while the admin is actively editing
+            if (!settingsDirtyRef.current) {
+              setSettings(normalizeSettings(d));
+            }
           }
         },
         (err) => {
-          handleFirestoreError(err, OperationType.GET, 'siteSettings/global');
+          setNotice({ type: 'error', text: err.message });
+          logFirestoreError(err, OperationType.GET, 'siteSettings/global');
         }
       );
     });
@@ -291,35 +190,12 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
         (a.title || '').toLowerCase().includes(q) ||
         (a.paragraph || '').toLowerCase().includes(q) ||
         (a.category || '').toLowerCase().includes(q) ||
-        (a.links || []).some((l) => (l.label || '').toLowerCase().includes(q) || (l.url || '').toLowerCase().includes(q))
+        (a.links || []).some(
+          (l) => (l.label || '').toLowerCase().includes(q) || (l.url || '').toLowerCase().includes(q)
+        )
       );
     });
   }, [ads, listSearch, listStatus, listCategory]);
-
-  const handleSignIn = async (switchAccount = false) => {
-    setAuthError('');
-    const standalone = new URL(window.location.href);
-    if (standalone.hostname === '127.0.0.1') {
-      standalone.hostname = 'localhost';
-      window.location.replace(standalone.toString());
-      return;
-    }
-    try {
-      await authPersistenceReady;
-      await signInWithPopup(auth, switchAccount ? googleSwitchAccountProvider : googleProvider);
-    } catch (err) {
-      const code = err?.code || '';
-      if (
-        code.includes('popup-blocked') ||
-        code.includes('popup-closed-by-user') ||
-        code.includes('cancelled-popup-request') ||
-        code.includes('unauthorized-domain')
-      ) {
-        setShowOpenLink(true);
-      }
-      setAuthError(err?.message || 'Sign-in failed.');
-    }
-  };
 
   const resetForm = () => {
     setEditingId(null);
@@ -331,27 +207,6 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
     setLinks([{ ...EMPTY_LINK }]);
     setSmartPasteText('');
   };
-
-  const sanitizeLinks = (rawLinks) =>
-    rawLinks
-      .map((l) => {
-        const rawUrl = (l.url || '').trim();
-        const url = rawUrl.replace(/^(https?):\/\//i, (_, p) => `${p.toLowerCase()}://`);
-        if (url.length < 10 || url.length > 2048 || !/^https?:\/\/[^\s/"]+.*$/.test(url)) return null;
-        const label = (l.label || '').trim() || settings.ctaDefaultLabel || 'Open Offer';
-        const detected = l.format === 'auto' ? detectAdFormat({ url, label, size: l.size }) : null;
-        const format = VALID_FORMATS.includes(l.format) ? l.format : detected?.format || 'auto';
-        const size = ((l.size || detected?.size || '') + '').trim().slice(0, 40);
-        const item = {
-          label: label.slice(0, 120),
-          url: url.slice(0, 2048),
-          format
-        };
-        if (size) item.size = size;
-        return item;
-      })
-      .filter(Boolean)
-      .slice(0, 15);
 
   const handleSmartPaste = () => {
     const parsed = parseSmartPaste(smartPasteText);
@@ -370,7 +225,7 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
   const handleSaveAd = async (e) => {
     e.preventDefault();
     if (!isAdmin) return;
-    const cleanLinks = sanitizeLinks(links);
+    const cleanLinks = sanitizeLinks(links, settings.ctaDefaultLabel);
     if (!paragraph.trim()) {
       flash('error', 'Paragraph text is required.');
       return;
@@ -384,6 +239,11 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
     try {
       if (editingId) {
         const existing = ads.find((a) => a.id === editingId);
+        if (!existing) {
+          flash('error', 'This ad no longer exists. It may have been deleted in another tab.');
+          resetForm();
+          return;
+        }
         const payload = {
           ownerId: existing.ownerId,
           title: title.trim().slice(0, 120),
@@ -394,7 +254,7 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
           cycleCount: existing.cycleCount || 0,
           status,
           isPublic: status === 'active',
-          priority: Math.max(-1000, Math.min(100000, parseInt(priority, 10) || 0)),
+          priority: clampPriority(priority),
           createdAt: existing.createdAt,
           updatedAt: Math.max(now, existing.createdAt)
         };
@@ -411,7 +271,7 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
           cycleCount: 0,
           status,
           isPublic: status === 'active',
-          priority: Math.max(-1000, Math.min(100000, parseInt(priority, 10) || 0)),
+          priority: clampPriority(priority),
           createdAt: now,
           updatedAt: now
         };
@@ -422,7 +282,7 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
       onRefreshPublic?.();
     } catch (err) {
       flash('error', err.message);
-      handleFirestoreError(err, OperationType.WRITE, 'ads');
+      logFirestoreError(err, OperationType.WRITE, 'ads');
     } finally {
       setBusy(false);
     }
@@ -430,20 +290,25 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
 
   const handleDuplicate = async (ad) => {
     if (!isAdmin) return;
+    const cleanLinks = sanitizeLinks(ad.links, settings.ctaDefaultLabel);
+    if (!cleanLinks.length) {
+      flash('error', 'Cannot duplicate an ad with no valid links.');
+      return;
+    }
     setBusy(true);
     try {
       const now = Date.now();
       await addDoc(collection(db, 'ads'), {
         ownerId: user.uid,
         title: `${ad.title || ad.category} (Copy)`.slice(0, 120),
-        paragraph: ad.paragraph,
-        category: ad.category || 'General',
-        links: ad.links || [],
+        paragraph: String(ad.paragraph || '').trim().slice(0, 4000) || 'Sponsored placement',
+        category: (String(ad.category || 'General').trim() || 'General').slice(0, 60),
+        links: cleanLinks,
         activeIndex: 0,
         cycleCount: 0,
         status: 'active',
         isPublic: true,
-        priority: Math.max(-1000, Math.min(100000, (Number(ad.priority) || 0) - 1)),
+        priority: clampPriority((Number(ad.priority) || 0) - 1),
         createdAt: now,
         updatedAt: now
       });
@@ -451,40 +316,59 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
       onRefreshPublic?.();
     } catch (err) {
       flash('error', err.message);
+      logFirestoreError(err, OperationType.CREATE, 'ads');
     } finally {
       setBusy(false);
     }
   };
 
   const handleShiftPriority = async (ad, delta) => {
-    const nextPriority = Math.max(-1000, Math.min(100000, (Number(ad.priority) || 0) + delta));
-    const now = Date.now();
-    await updateDoc(doc(db, 'ads', ad.id), {
-      priority: nextPriority,
-      updatedAt: Math.max(now, ad.createdAt || 0)
-    });
-    onRefreshPublic?.();
+    if (!isAdmin) return;
+    setBusy(true);
+    try {
+      const nextPriority = clampPriority((Number(ad.priority) || 0) + delta);
+      const now = Date.now();
+      await updateDoc(doc(db, 'ads', ad.id), {
+        priority: nextPriority,
+        updatedAt: Math.max(now, ad.createdAt || 0)
+      });
+      onRefreshPublic?.();
+    } catch (err) {
+      flash('error', err.message);
+      logFirestoreError(err, OperationType.UPDATE, `ads/${ad.id}`);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleBulkStatus = async (nextStatus) => {
     if (!isAdmin || !ads.length) return;
-    const label = nextStatus === 'active' ? 'activate' : 'pause';
-    if (!window.confirm(`${label === 'activate' ? 'Activate' : 'Pause'} all ${ads.length} ads?`)) return;
+    const targets = ads.filter((a) => a.status !== nextStatus);
+    if (!targets.length) {
+      flash('warn', `All ads are already ${nextStatus}.`);
+      return;
+    }
+    const verb = nextStatus === 'active' ? 'Activate' : 'Pause';
+    if (!window.confirm(`${verb} ${targets.length} ad(s)?`)) return;
     setBusy(true);
     try {
-      for (const a of ads) {
-        if (a.status === nextStatus) continue;
-        const now = Date.now();
-        await updateDoc(doc(db, 'ads', a.id), {
-          status: nextStatus,
-          isPublic: nextStatus === 'active',
-          updatedAt: Math.max(now, a.createdAt || 0)
-        });
+      const now = Date.now();
+      for (const chunk of chunkArray(targets, 400)) {
+        const batch = writeBatch(db);
+        for (const a of chunk) {
+          batch.update(doc(db, 'ads', a.id), {
+            status: nextStatus,
+            isPublic: nextStatus === 'active',
+            updatedAt: Math.max(now, a.createdAt || 0)
+          });
+        }
+        await batch.commit();
       }
-      flash('success', `All ads set to ${nextStatus}.`);
+      flash('success', `Updated ${targets.length} ad(s) to ${nextStatus}.`);
       onRefreshPublic?.();
     } catch (err) {
       flash('error', err.message);
+      logFirestoreError(err, OperationType.UPDATE, 'ads');
     } finally {
       setBusy(false);
     }
@@ -495,13 +379,19 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
     if (!window.confirm(`Permanently delete ALL ${ads.length} ads? Export JSON first if you need a backup.`)) return;
     setBusy(true);
     try {
-      for (const a of ads) {
-        await deleteDoc(doc(db, 'ads', a.id));
+      for (const chunk of chunkArray(ads, 400)) {
+        const batch = writeBatch(db);
+        for (const a of chunk) {
+          batch.delete(doc(db, 'ads', a.id));
+        }
+        await batch.commit();
       }
+      if (editingId) resetForm();
       flash('success', 'All ads deleted.');
       onRefreshPublic?.();
     } catch (err) {
       flash('error', err.message);
+      logFirestoreError(err, OperationType.DELETE, 'ads');
     } finally {
       setBusy(false);
     }
@@ -513,9 +403,9 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
       .split(/\n\s*\n+/)
       .map((b) => b.trim())
       .filter(Boolean);
-    let created = 0;
     setBusy(true);
     try {
+      const items = [];
       for (const block of blocks) {
         const parsedLinks = parseSmartPaste(block);
         if (!parsedLinks.length) continue;
@@ -525,29 +415,46 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
           .replace(/\s+/g, ' ')
           .trim()
           .slice(0, 4000) || 'Sponsored paragraph placement';
-        const now = Date.now();
-        await addDoc(collection(db, 'ads'), {
-          ownerId: user.uid,
-          title: `Bulk Ad #${created + 1}`,
-          paragraph: cleanCopy,
-          category: 'Bulk',
-          links: parsedLinks,
-          activeIndex: 0,
-          cycleCount: 0,
-          status: 'active',
-          isPublic: true,
-          priority: Math.max(0, 100 - created),
-          createdAt: now,
-          updatedAt: now
-        });
-        created += 1;
+        const snippet = cleanCopy !== 'Sponsored paragraph placement'
+          ? cleanCopy.split(/\s+/).slice(0, 5).join(' ').slice(0, 60)
+          : parsedLinks[0].label;
+        items.push({ snippet, cleanCopy, parsedLinks });
+      }
+
+      if (!items.length) {
+        flash('warn', 'No blocks contained valid http(s) URLs.');
+        return;
+      }
+
+      const now = Date.now();
+      const indexedItems = items.map((item, idx) => ({ item, idx }));
+      for (const chunk of chunkArray(indexedItems, 400)) {
+        const batch = writeBatch(db);
+        for (const { item, idx } of chunk) {
+          const ref = doc(collection(db, 'ads'));
+          batch.set(ref, {
+            ownerId: user.uid,
+            title: String(item.snippet || `Bulk Ad #${idx + 1}`).slice(0, 120),
+            paragraph: item.cleanCopy,
+            category: 'Bulk',
+            links: item.parsedLinks,
+            activeIndex: 0,
+            cycleCount: 0,
+            status: 'active',
+            isPublic: true,
+            priority: clampPriority(100 - idx),
+            createdAt: now,
+            updatedAt: now
+          });
+        }
+        await batch.commit();
       }
       setBulkText('');
-      flash('success', `Imported ${created} paragraph ad(s).`);
+      flash('success', `Imported ${items.length} paragraph ad(s).`);
       onRefreshPublic?.();
     } catch (err) {
       flash('error', err.message);
-      handleFirestoreError(err, OperationType.CREATE, 'ads');
+      logFirestoreError(err, OperationType.CREATE, 'ads');
     } finally {
       setBusy(false);
     }
@@ -557,10 +464,11 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
     if (!isAdmin) return;
     setBusy(true);
     try {
-      for (let i = 0; i < STARTER_ADS.length; i += 1) {
-        const s = STARTER_ADS[i];
-        const now = Date.now();
-        await addDoc(collection(db, 'ads'), {
+      const now = Date.now();
+      const batch = writeBatch(db);
+      STARTER_ADS.forEach((s, i) => {
+        const ref = doc(collection(db, 'ads'));
+        batch.set(ref, {
           ownerId: user.uid,
           title: s.title,
           paragraph: s.paragraph,
@@ -574,11 +482,13 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
           createdAt: now,
           updatedAt: now
         });
-      }
+      });
+      await batch.commit();
       flash('success', 'Loaded 6 starter ads (replace example.com links with real URLs).');
       onRefreshPublic?.();
     } catch (err) {
       flash('error', err.message);
+      logFirestoreError(err, OperationType.CREATE, 'ads');
     } finally {
       setBusy(false);
     }
@@ -588,49 +498,84 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
     if (!isAdmin || !ads.length) return;
     setBusy(true);
     try {
-      for (let i = 0; i < ads.length; i += 1) {
-        const a = ads[i];
-        const now = Date.now();
-        await updateDoc(doc(db, 'ads', a.id), {
-          priority: (ads.length - i) * 10,
-          activeIndex: i % a.links.length,
-          updatedAt: Math.max(now, a.createdAt || 0)
-        });
+      const now = Date.now();
+      const indexed = ads.map((a, i) => ({ a, i }));
+      for (const chunk of chunkArray(indexed, 400)) {
+        const batch = writeBatch(db);
+        for (const { a, i } of chunk) {
+          const linkCount = Array.isArray(a.links) ? a.links.length : 0;
+          batch.update(doc(db, 'ads', a.id), {
+            priority: clampPriority((ads.length - i) * 10),
+            activeIndex: linkCount > 0 ? i % linkCount : 0,
+            updatedAt: Math.max(now, a.createdAt || 0)
+          });
+        }
+        await batch.commit();
       }
       flash('success', 'Auto-organized all ads in cyclic 1 → 2 → 3 → 1 order.');
       onRefreshPublic?.();
     } catch (err) {
       flash('error', err.message);
+      logFirestoreError(err, OperationType.UPDATE, 'ads');
     } finally {
       setBusy(false);
     }
   };
 
   const handleToggleStatus = async (ad) => {
-    const nextStatus = ad.status === 'active' ? 'paused' : 'active';
-    const now = Date.now();
-    await updateDoc(doc(db, 'ads', ad.id), {
-      status: nextStatus,
-      isPublic: nextStatus === 'active',
-      updatedAt: Math.max(now, ad.createdAt || 0)
-    });
-    onRefreshPublic?.();
+    if (!isAdmin) return;
+    setBusy(true);
+    try {
+      const nextStatus = ad.status === 'active' ? 'paused' : 'active';
+      const now = Date.now();
+      await updateDoc(doc(db, 'ads', ad.id), {
+        status: nextStatus,
+        isPublic: nextStatus === 'active',
+        updatedAt: Math.max(now, ad.createdAt || 0)
+      });
+      onRefreshPublic?.();
+    } catch (err) {
+      flash('error', err.message);
+      logFirestoreError(err, OperationType.UPDATE, `ads/${ad.id}`);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleCycleOne = async (ad) => {
-    const now = Date.now();
-    await updateDoc(doc(db, 'ads', ad.id), {
-      activeIndex: ((ad.activeIndex || 0) + 1) % ad.links.length,
-      cycleCount: (ad.cycleCount || 0) + 1,
-      updatedAt: Math.max(now, ad.createdAt || 0)
-    });
-    onRefreshPublic?.();
+    if (!isAdmin || !ad.links?.length) return;
+    setBusy(true);
+    try {
+      const now = Date.now();
+      await updateDoc(doc(db, 'ads', ad.id), {
+        activeIndex: ((ad.activeIndex || 0) + 1) % ad.links.length,
+        cycleCount: (ad.cycleCount || 0) + 1,
+        updatedAt: Math.max(now, ad.createdAt || 0)
+      });
+      onRefreshPublic?.();
+    } catch (err) {
+      flash('error', err.message);
+      logFirestoreError(err, OperationType.UPDATE, `ads/${ad.id}`);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleDelete = async (ad) => {
+    if (!isAdmin) return;
     if (!window.confirm(`Delete "${ad.title || ad.category}"?`)) return;
-    await deleteDoc(doc(db, 'ads', ad.id));
-    onRefreshPublic?.();
+    setBusy(true);
+    try {
+      await deleteDoc(doc(db, 'ads', ad.id));
+      if (editingId === ad.id) resetForm();
+      flash('success', `Deleted "${ad.title || ad.category}".`);
+      onRefreshPublic?.();
+    } catch (err) {
+      flash('error', err.message);
+      logFirestoreError(err, OperationType.DELETE, `ads/${ad.id}`);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleSaveSettings = async (e) => {
@@ -641,11 +586,12 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
       const payload = buildSettingsPayload(settings, settingsOwnerId || user.uid);
       await setDoc(doc(db, 'siteSettings', 'global'), payload);
       setSettings(normalizeSettings(payload));
+      setSettingsDirty(false);
       flash('success', 'All site settings saved! Changes reflect on the live site within ~5 seconds.');
       onRefreshPublic?.();
     } catch (err) {
       flash('error', err.message);
-      handleFirestoreError(err, OperationType.WRITE, 'siteSettings/global');
+      logFirestoreError(err, OperationType.WRITE, 'siteSettings/global');
     } finally {
       setBusy(false);
     }
@@ -653,50 +599,86 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
 
   const handleResetDefaults = () => {
     setSettings({ ...DEFAULT_SETTINGS });
+    setSettingsDirty(true);
     flash('warn', 'Defaults loaded into the form. Click "Save All Settings" to publish.');
   };
 
   const handleExport = () => {
     const blob = new Blob([JSON.stringify({ settings, ads }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'ads-platform-backup.json';
+    a.href = url;
+    a.download = `ads-platform-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(a.href);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleImportFile = async (e) => {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file || !isAdmin) return;
+    setBusy(true);
     try {
       const parsed = JSON.parse(await file.text());
-      const rows = Array.isArray(parsed) ? parsed : Array.isArray(parsed.ads) ? parsed.ads : null;
+      const rows = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.ads) ? parsed.ads : null;
       if (!rows) throw new Error('Expected a JSON array of ads or a backup object with an ads array.');
-      let added = 0;
+
+      const validRows = [];
       for (const row of rows) {
-        const cleanLinks = sanitizeLinks(row.links || []);
-        if (!cleanLinks.length || !row.paragraph) continue;
-        const now = Date.now();
-        await addDoc(collection(db, 'ads'), {
-          ownerId: user.uid,
-          title: String(row.title || '').slice(0, 120),
-          paragraph: String(row.paragraph).slice(0, 4000),
-          category: String(row.category || 'Imported').slice(0, 60),
-          links: cleanLinks,
-          activeIndex: 0,
-          cycleCount: 0,
-          status: row.status === 'paused' ? 'paused' : 'active',
-          isPublic: row.status !== 'paused',
-          priority: parseInt(row.priority, 10) || 0,
-          createdAt: now,
-          updatedAt: now
-        });
-        added += 1;
+        if (!row || typeof row !== 'object') continue;
+        const cleanLinks = sanitizeLinks(row.links || [], settings.ctaDefaultLabel);
+        const cleanPara = String(row.paragraph || '').trim().slice(0, 4000);
+        if (!cleanLinks.length || !cleanPara) continue;
+        validRows.push({ row, cleanLinks, cleanPara });
       }
-      flash('success', `Imported ${added} ad(s) from JSON.`);
+
+      if (!validRows.length) {
+        flash('warn', 'No valid ads with paragraph text and http(s) links found in JSON.');
+        return;
+      }
+
+      const now = Date.now();
+      for (const chunk of chunkArray(validRows, 400)) {
+        const batch = writeBatch(db);
+        for (const { row, cleanLinks, cleanPara } of chunk) {
+          const ref = doc(collection(db, 'ads'));
+          const isPaused = row.status === 'paused';
+          batch.set(ref, {
+            ownerId: user.uid,
+            title: String(row.title || '').trim().slice(0, 120),
+            paragraph: cleanPara,
+            category: (String(row.category || 'Imported').trim() || 'Imported').slice(0, 60),
+            links: cleanLinks,
+            activeIndex: 0,
+            cycleCount: 0,
+            status: isPaused ? 'paused' : 'active',
+            isPublic: !isPaused,
+            priority: clampPriority(row.priority),
+            createdAt: now,
+            updatedAt: now
+          });
+        }
+        await batch.commit();
+      }
+
+      flash('success', `Imported ${validRows.length} ad(s) from JSON.`);
       onRefreshPublic?.();
     } catch (err) {
       flash('error', `Import failed: ${err.message}`);
+      logFirestoreError(err, OperationType.CREATE, 'ads');
+    } finally {
+      input.value = '';
+      setBusy(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      await signOut(auth);
+    } catch (err) {
+      flash('error', `Sign out failed: ${err.message}`);
     }
   };
 
@@ -713,84 +695,32 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const updateSetting = (key, value) => setSettings((prev) => ({ ...prev, [key]: value }));
+  const updateSetting = (key, value) => {
+    setSettings((prev) => ({ ...prev, [key]: value }));
+    setSettingsDirty(true);
+  };
 
   if (!authReady) {
     return (
       <section className="section">
-        <div className="container">Loading restricted admin panel…</div>
+        <div className="container">
+          <div className="card" style={{ maxWidth: '540px', margin: '0 auto', textAlign: 'center' }}>
+            Loading restricted admin panel…
+          </div>
+        </div>
       </section>
     );
   }
 
   if (!user || !isAdmin) {
-    const standaloneHref = (() => {
-      const u = new URL(window.location.href);
-      if (u.hostname === '127.0.0.1') u.hostname = 'localhost';
-      return u.toString();
-    })();
-
     return (
-      <section className="section">
-        <div className="container" style={{ maxWidth: '540px' }}>
-          <div className="card">
-            <div className="section-kicker">Hidden Route · Restricted Access</div>
-            <h1>Admin Panel</h1>
-            <p>
-              Sign in with Google using the authorized owner account to publish, edit, pause,
-              bulk-import, or configure every site setting (counts, layout order, rotation,
-              clickability, and copy).
-            </p>
-            <div className="alert alert-success" style={{ fontSize: '0.84rem' }}>
-              <strong>Stay signed in automatically:</strong> Sign in <strong>once</strong> on this
-              browser with your owner Google account and you stay logged in across reloads, tab
-              closes, and restarts until you click <strong>Sign Out</strong>. (Avoid Incognito mode
-              so your session stays saved.)
-            </div>
-            {user && !isAdmin ? (
-              <div className="alert alert-error">
-                Signed in as <strong>{user.email}</strong>, which is not authorized for admin
-                writes.
-              </div>
-            ) : null}
-            {authError ? <div className="alert alert-error">{authError}</div> : null}
-            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => handleSignIn(Boolean(user && !isAdmin))}
-              >
-                {user && !isAdmin ? 'Switch Google Account' : 'Sign in with Google'}
-              </button>
-              <a
-                href="/"
-                className="btn"
-                onClick={(e) => {
-                  if (onNavigate) {
-                    e.preventDefault();
-                    onNavigate('/');
-                  }
-                }}
-              >
-                ← Public Site
-              </a>
-              {user ? (
-                <button type="button" className="btn" onClick={() => signOut(auth)}>
-                  <LogOut size={15} /> Sign Out
-                </button>
-              ) : null}
-            </div>
-            {showOpenLink ? (
-              <p style={{ marginTop: '14px', fontSize: '0.84rem' }}>
-                Popup blocked or inside an embedded preview?{' '}
-                <a href={standaloneHref} target="_blank" rel="noopener noreferrer">
-                  Open in Browser to Sign In
-                </a>
-              </p>
-            ) : null}
-          </div>
-        </div>
-      </section>
+      <AdminLogin
+        user={user}
+        isAdmin={isAdmin}
+        showOpenLink={showOpenLink}
+        setShowOpenLink={setShowOpenLink}
+        onNavigate={onNavigate}
+      />
     );
   }
 
@@ -802,23 +732,23 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
             <div className="section-kicker">Full Control Center · {user.email}</div>
             <h1 style={{ marginBottom: '4px' }}>Admin Panel</h1>
             <p className="slot-hint" style={{ margin: 0 }}>
-              Control all ads, how many show, layout position, auto-cycling, clickability, and page text.
+              Control all ads, how many show, rotation, link behavior, and page text.
             </p>
           </div>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+            {settingsDirty ? <span className="slot-tag">Unsaved settings</span> : null}
             <a href="/" className="btn btn-sm" target="_blank" rel="noopener noreferrer">
               View Live Site <ExternalLink size={12} />
             </a>
             <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={handleSaveSettings}>
               <Save size={13} /> Save All Settings
             </button>
-            <button type="button" className="btn btn-sm" onClick={() => signOut(auth)}>
+            <button type="button" className="btn btn-sm" onClick={handleSignOut}>
               <LogOut size={14} /> Sign Out
             </button>
           </div>
         </div>
 
-        {/* Live Overview KPIs */}
         <div className="admin-kpi-grid">
           <div className="card" style={{ padding: '14px' }}>
             <div className="stat-value" style={{ color: 'var(--accent)' }}>{stats.activeAds}</div>
@@ -839,12 +769,22 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
         </div>
 
         {notice.text ? (
-          <div className={`alert alert-${notice.type === 'error' ? 'error' : notice.type === 'warn' ? 'warn' : 'success'}`}>
-            {notice.text}
+          <div
+            className={`alert alert-dismissible alert-${notice.type === 'error' ? 'error' : notice.type === 'warn' ? 'warn' : 'success'}`}
+            role={notice.type === 'error' ? 'alert' : 'status'}
+          >
+            <span>{notice.text}</span>
+            <button
+              type="button"
+              className="inline-icon-btn"
+              aria-label="Dismiss notification"
+              onClick={() => setNotice({ type: '', text: '' })}
+            >
+              ×
+            </button>
           </div>
         ) : null}
 
-        {/* Admin Section Tabs */}
         <div className="admin-tabs" role="tablist" aria-label="Admin sections">
           <button type="button" role="tab" aria-selected={tab === 'ads'} className={`btn btn-sm ${tab === 'ads' ? 'btn-primary' : ''}`} onClick={() => setTab('ads')}>
             <Megaphone size={14} /> Manage Ads ({ads.length})
@@ -862,532 +802,91 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
 
         {tab === 'ads' ? (
           <>
-            <div className="admin-section-card">
-              <div className="tablist" style={{ marginBottom: '16px' }}>
-                <button type="button" className={`tab-btn ${mode === 'single' ? 'active' : ''}`} onClick={() => setMode('single')}>
-                  Single Ad (1 Paragraph)
-                </button>
-                <button type="button" className={`tab-btn ${mode === 'bulk' ? 'active' : ''}`} onClick={() => setMode('bulk')}>
-                  Bulk Paragraphs
-                </button>
-              </div>
-
-              {mode === 'single' ? (
-                <form onSubmit={handleSaveAd}>
-                  <div className="field-grid" style={{ marginBottom: '12px' }}>
-                    <div className="field">
-                      <label htmlFor="ad-title">Title (optional)</label>
-                      <input
-                        id="ad-title"
-                        className="input"
-                        maxLength={120}
-                        value={title}
-                        onChange={(e) => setTitle(e.target.value)}
-                        placeholder="e.g. Q1 SaaS Banner Stack"
-                      />
-                    </div>
-                    <div className="field">
-                      <label htmlFor="ad-category">Category</label>
-                      <input
-                        id="ad-category"
-                        className="input"
-                        maxLength={60}
-                        value={category}
-                        onChange={(e) => setCategory(e.target.value)}
-                      />
-                    </div>
-                    <div className="field">
-                      <label htmlFor="ad-priority">Priority (-1000 to 100000, higher shows first)</label>
-                      <input
-                        id="ad-priority"
-                        type="number"
-                        className="input"
-                        value={priority}
-                        onChange={(e) => setPriority(e.target.value)}
-                      />
-                    </div>
-                    <div className="field">
-                      <label htmlFor="ad-status">Status</label>
-                      <select id="ad-status" className="select" value={status} onChange={(e) => setStatus(e.target.value)}>
-                        <option value="active">Active (Public)</option>
-                        <option value="paused">Paused (Hidden)</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="field" style={{ marginBottom: '12px' }}>
-                    <label htmlFor="ad-para">Paragraph Copy (1–4000 chars)</label>
-                    <textarea
-                      id="ad-para"
-                      className="textarea"
-                      maxLength={4000}
-                      value={paragraph}
-                      onChange={(e) => setParagraph(e.target.value)}
-                      placeholder="Write the ad paragraph that renders on the public site…"
-                    />
-                  </div>
-
-                  <div className="field" style={{ marginBottom: '12px' }}>
-                    <label htmlFor="smart-paste">Smart Paste URLs / HTML Tags (auto-detects format &amp; size)</label>
-                    <textarea
-                      id="smart-paste"
-                      className="textarea"
-                      style={{ minHeight: '68px' }}
-                      value={smartPasteText}
-                      onChange={(e) => setSmartPasteText(e.target.value)}
-                      placeholder={'Paste URLs, "Label | https://...", <a href="...">, <img>, or <script src="..."> tags'}
-                    />
-                    <button type="button" className="btn btn-sm" style={{ marginTop: '6px' }} onClick={handleSmartPaste}>
-                      <Wand2 size={13} /> Extract &amp; Auto-Detect Links
-                    </button>
-                  </div>
-
-                  <div style={{ marginBottom: '12px' }}>
-                    <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '6px' }}>
-                      Rotating Links (1–15 links)
-                    </label>
-                    {links.map((lk, idx) => (
-                      <div key={idx} className="link-row">
-                        <input
-                          className="input"
-                          placeholder="Button Label"
-                          maxLength={120}
-                          value={lk.label}
-                          onChange={(e) => {
-                            const next = [...links];
-                            next[idx] = { ...next[idx], label: e.target.value };
-                            setLinks(next);
-                          }}
-                        />
-                        <input
-                          className="input"
-                          placeholder="https://…"
-                          maxLength={2048}
-                          value={lk.url}
-                          onChange={(e) => {
-                            const next = [...links];
-                            next[idx] = { ...next[idx], url: e.target.value };
-                            setLinks(next);
-                          }}
-                        />
-                        <select
-                          className="select"
-                          value={lk.format || 'auto'}
-                          onChange={(e) => {
-                            const next = [...links];
-                            next[idx] = { ...next[idx], format: e.target.value };
-                            setLinks(next);
-                          }}
-                        >
-                          {VALID_FORMATS.map((f) => (
-                            <option key={f} value={f}>{f === 'auto' ? 'Auto' : FORMAT_META[f].label}</option>
-                          ))}
-                        </select>
-                        <input
-                          className="input"
-                          placeholder="Size"
-                          maxLength={40}
-                          value={lk.size || ''}
-                          onChange={(e) => {
-                            const next = [...links];
-                            next[idx] = { ...next[idx], size: e.target.value };
-                            setLinks(next);
-                          }}
-                        />
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-ghost"
-                          onClick={() => setLinks((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev))}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    ))}
-                    {links.length < 15 ? (
-                      <button type="button" className="btn btn-sm" onClick={() => setLinks((prev) => [...prev, { ...EMPTY_LINK }])}>
-                        <Plus size={13} /> Add Link
-                      </button>
-                    ) : null}
-                  </div>
-
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    <button type="submit" className="btn btn-primary" disabled={busy}>
-                      {editingId ? 'Save Ad Changes' : 'Publish New Ad'}
-                    </button>
-                    <button type="button" className="btn" onClick={resetForm}>
-                      Clear Form
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <div>
-                  <p style={{ fontSize: '0.88rem' }}>
-                    Separate each ad paragraph with a blank line. Include at least one{' '}
-                    <code>https://</code> URL (or HTML tag) inside each block.
-                  </p>
-                  <textarea
-                    className="textarea"
-                    style={{ minHeight: '220px', marginBottom: '12px' }}
-                    value={bulkText}
-                    onChange={(e) => setBulkText(e.target.value)}
-                    placeholder={'First promo paragraph https://example.com/banner-728x90\n\nSecond native paragraph https://example.com/native-offer'}
-                  />
-                  <button type="button" className="btn btn-primary" disabled={busy} onClick={handleBulkImport}>
-                    Import Bulk Paragraphs
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <div className="admin-section-card">
-              <div className="toolbar">
-                <h3 style={{ margin: 0 }}>Published &amp; Paused Ads ({filteredAdsList.length}/{ads.length})</h3>
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                  <div className="search-input-wrap">
-                    <Search size={14} className="search-icon" aria-hidden="true" />
-                    <input
-                      type="search"
-                      className="input input-sm"
-                      placeholder="Search ads..."
-                      value={listSearch}
-                      onChange={(e) => setListSearch(e.target.value)}
-                    />
-                  </div>
-                  <select className="select select-sm" value={listStatus} onChange={(e) => setListStatus(e.target.value)}>
-                    <option value="all">All Status</option>
-                    <option value="active">Active</option>
-                    <option value="paused">Paused</option>
-                  </select>
-                  <select className="select select-sm" value={listCategory} onChange={(e) => setListCategory(e.target.value)}>
-                    {categories.map((c) => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                </div>
-              </div>
-
-              {filteredAdsList.length === 0 ? (
-                <div className="card" style={{ background: 'var(--bg)' }}>
-                  <p style={{ margin: 0 }}>
-                    {ads.length === 0
-                      ? 'No ads saved yet. Use the form above or click "Load 6 Starter Ads" in Bulk & Backup Tools.'
-                      : 'No ads match the current search/filter.'}
-                  </p>
-                </div>
-              ) : (
-                filteredAdsList.map((ad, idx) => (
-                  <div key={ad.id} className="ad-manage-card">
-                    <div className="toolbar" style={{ marginBottom: '6px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                        <span className="slot-tag">Stack {(idx % 3) + 1}</span>
-                        <strong>{ad.title || ad.category}</strong>
-                        <span className="format-badge">{ad.status}</span>
-                        <span className="slot-hint mono">
-                          {ad.category} · P:{ad.priority} · {ad.links?.length || 0} link(s) · Active #{(ad.activeIndex || 0) + 1}
-                        </span>
-                      </div>
-                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                        <button type="button" className="btn btn-sm" title="Increase Priority" onClick={() => handleShiftPriority(ad, 10)}>
-                          <ArrowUp size={12} />
-                        </button>
-                        <button type="button" className="btn btn-sm" title="Decrease Priority" onClick={() => handleShiftPriority(ad, -10)}>
-                          <ArrowDown size={12} />
-                        </button>
-                        <button type="button" className="btn btn-sm" onClick={() => handleCycleOne(ad)}>
-                          <RefreshCw size={12} /> Cycle
-                        </button>
-                        <button type="button" className="btn btn-sm" onClick={() => handleDuplicate(ad)}>
-                          <Copy size={12} /> Copy
-                        </button>
-                        <button type="button" className="btn btn-sm" onClick={() => handleToggleStatus(ad)}>
-                          {ad.status === 'active' ? <><Pause size={12} /> Pause</> : <><Play size={12} /> Activate</>}
-                        </button>
-                        <button type="button" className="btn btn-sm" onClick={() => startEdit(ad)}>
-                          Edit
-                        </button>
-                        <button type="button" className="btn btn-sm btn-danger" onClick={() => handleDelete(ad)}>
-                          <Trash2 size={12} />
-                        </button>
-                      </div>
-                    </div>
-                    <p style={{ margin: '0 0 6px', fontSize: '0.88rem' }}>{ad.paragraph}</p>
-                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                      {(ad.links || []).map((l, lIdx) => (
-                        <a
-                          key={lIdx}
-                          href={l.url}
-                          target="_blank"
-                          rel="sponsored noopener noreferrer"
-                          className="slot-tag slot-tag-neutral"
-                          style={{ textDecoration: 'none' }}
-                        >
-                          {lIdx === ad.activeIndex ? '● ' : ''}{l.label}
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
+            <AdminAdEditor
+              mode={mode}
+              setMode={setMode}
+              editingId={editingId}
+              title={title}
+              setTitle={setTitle}
+              category={category}
+              setCategory={setCategory}
+              priority={priority}
+              setPriority={setPriority}
+              status={status}
+              setStatus={setStatus}
+              paragraph={paragraph}
+              setParagraph={setParagraph}
+              links={links}
+              setLinks={setLinks}
+              smartPasteText={smartPasteText}
+              setSmartPasteText={setSmartPasteText}
+              bulkText={bulkText}
+              setBulkText={setBulkText}
+              busy={busy}
+              onSmartPaste={handleSmartPaste}
+              onSaveAd={handleSaveAd}
+              onBulkImport={handleBulkImport}
+              onResetForm={resetForm}
+            />
+            <AdminAdList
+              ads={ads}
+              filteredAdsList={filteredAdsList}
+              categories={categories}
+              listSearch={listSearch}
+              setListSearch={setListSearch}
+              listStatus={listStatus}
+              setListStatus={setListStatus}
+              listCategory={listCategory}
+              setListCategory={setListCategory}
+              busy={busy}
+              onShiftPriority={handleShiftPriority}
+              onCycleOne={handleCycleOne}
+              onDuplicate={handleDuplicate}
+              onToggleStatus={handleToggleStatus}
+              onEdit={startEdit}
+              onDelete={handleDelete}
+            />
           </>
         ) : null}
 
         {tab === 'layout' ? (
-          <form onSubmit={handleSaveSettings}>
-            <div className="admin-section-card">
-              <h3>How Many Ads Show (Counts &amp; Density)</h3>
-              <p className="admin-section-desc">Control exactly how many ad slots load initially, per scroll, per paragraph, and total cap.</p>
-              <div className="field-grid">
-                <div className="field">
-                  <label htmlFor="s-initial">Initial Stream Slots on Home (3–60)</label>
-                  <input id="s-initial" type="number" min="3" max="60" className="input" value={settings.initialSlots} onChange={(e) => updateSetting('initialSlots', e.target.value)} />
-                </div>
-                <div className="field">
-                  <label htmlFor="s-step">Load-More Slots Per Scroll / Click (3–30)</label>
-                  <input id="s-step" type="number" min="3" max="30" className="input" value={settings.loadMoreStep} onChange={(e) => updateSetting('loadMoreStep', e.target.value)} />
-                </div>
-                <div className="field">
-                  <label htmlFor="s-freq">Paragraph Ad Frequency (1 = every paragraph, 2 = every 2nd)</label>
-                  <input id="s-freq" type="number" min="1" max="5" className="input" value={settings.paragraphFrequency} onChange={(e) => updateSetting('paragraphFrequency', e.target.value)} />
-                </div>
-                <div className="field">
-                  <label htmlFor="s-max">Max Active Ads in Rotation (1–300)</label>
-                  <input id="s-max" type="number" min="1" max="300" className="input" value={settings.maxAdsPerPage} onChange={(e) => updateSetting('maxAdsPerPage', e.target.value)} />
-                </div>
-                <div className="field">
-                  <label htmlFor="s-density">Card Density / Height</label>
-                  <select id="s-density" className="select" value={settings.cardDensity} onChange={(e) => updateSetting('cardDensity', e.target.value)}>
-                    <option value="comfortable">Comfortable (Full Copy)</option>
-                    <option value="compact">Compact (Fits More Ads On Screen)</option>
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor="s-view">Default Home View</label>
-                  <select id="s-view" className="select" value={settings.defaultViewMode} onChange={(e) => updateSetting('defaultViewMode', e.target.value)}>
-                    <option value="cards">Stack Cards</option>
-                    <option value="table">All Links Table</option>
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor="s-cat">Default Category Filter</label>
-                  <select id="s-cat" className="select" value={settings.defaultCategory} onChange={(e) => updateSetting('defaultCategory', e.target.value)}>
-                    {categories.map((c) => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor="s-fmt">Default Format Filter</label>
-                  <select id="s-fmt" className="select" value={settings.defaultFormat} onChange={(e) => updateSetting('defaultFormat', e.target.value)}>
-                    <option value="all">All Formats</option>
-                    {Object.entries(FORMAT_META).map(([k, m]) => <option key={k} value={k}>{m.label}</option>)}
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            <div className="admin-section-card">
-              <h3>What Shows &amp; Where (Visibility &amp; Order)</h3>
-              <p className="admin-section-desc">Ads always render FIRST at the top, and the Hero + Live Stack Metrics section is permanently locked at the bottom.</p>
-              <div className="toggle-grid">
-                <label className="toggle-row" style={{ opacity: 0.78, cursor: 'not-allowed' }}>
-                  <input type="checkbox" checked={false} disabled readOnly />
-                  <div><strong>Hero Locked at Bottom</strong><span>Permanent: Ads show first; Hero &amp; stats stay down side.</span></div>
-                </label>
-                <label className="toggle-row">
-                  <input type="checkbox" checked={Boolean(settings.showStreamSection)} onChange={(e) => updateSetting('showStreamSection', e.target.checked)} />
-                  <div><strong>Show Live Ad Stream</strong><span>Main infinite-scroll cyclic ads section on `/`.</span></div>
-                </label>
-                <label className="toggle-row">
-                  <input type="checkbox" checked={Boolean(settings.showParagraphAds)} onChange={(e) => updateSetting('showParagraphAds', e.target.checked)} />
-                  <div><strong>Show Paragraph Ads</strong><span>Master switch for inline ads between paragraphs.</span></div>
-                </label>
-                <label className="toggle-row">
-                  <input type="checkbox" checked={Boolean(settings.showResearchAds)} onChange={(e) => updateSetting('showResearchAds', e.target.checked)} />
-                  <div><strong>Ads on Research Page</strong><span>Show cyclic ad slots inside `/researches`.</span></div>
-                </label>
-                <label className="toggle-row">
-                  <input type="checkbox" checked={Boolean(settings.showAboutAds)} onChange={(e) => updateSetting('showAboutAds', e.target.checked)} />
-                  <div><strong>Ads on About Page</strong><span>Show cyclic ad slots inside `/about`.</span></div>
-                </label>
-                <label className="toggle-row">
-                  <input type="checkbox" checked={Boolean(settings.showEmptyPlaceholders)} onChange={(e) => updateSetting('showEmptyPlaceholders', e.target.checked)} />
-                  <div><strong>Show Empty Slot Boxes</strong><span>Display dashed placeholders when 0 ads match.</span></div>
-                </label>
-                <label className="toggle-row" style={{ opacity: 0.78, cursor: 'not-allowed' }}>
-                  <input type="checkbox" checked={false} disabled readOnly />
-                  <div><strong>Stream Header &amp; Filters Removed</strong><span>Permanent: live ads start immediately at top with no bars.</span></div>
-                </label>
-                <label className="toggle-row">
-                  <input type="checkbox" checked={Boolean(settings.showAutoLoadScroll)} onChange={(e) => updateSetting('showAutoLoadScroll', e.target.checked)} />
-                  <div><strong>Auto-Load on Scroll</strong><span>Automatically add more slots when scrolling down.</span></div>
-                </label>
-                <label className="toggle-row">
-                  <input type="checkbox" checked={Boolean(settings.showStatsStrip)} onChange={(e) => updateSetting('showStatsStrip', e.target.checked)} />
-                  <div><strong>Show Live Metrics Box</strong><span>Display the 4-box stats card inside the Hero section.</span></div>
-                </label>
-                <label className="toggle-row" style={{ opacity: 0.78, cursor: 'not-allowed' }}>
-                  <input type="checkbox" checked={false} disabled readOnly />
-                  <div><strong>Card Badges &amp; Footer Removed</strong><span>Permanent: ad cards show clean content only.</span></div>
-                </label>
-                <label className="toggle-row">
-                  <input type="checkbox" checked={Boolean(settings.showPreviewButton)} onChange={(e) => updateSetting('showPreviewButton', e.target.checked)} />
-                  <div><strong>Show Try Preview Button</strong><span>Let visitors test sample stack when 0 live ads exist.</span></div>
-                </label>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              <button type="submit" className="btn btn-primary" disabled={busy}>
-                <Save size={14} /> Save All Layout Settings
-              </button>
-              <button type="button" className="btn" onClick={handleResetDefaults}>
-                <RotateCcw size={14} /> Reset Form to Defaults
-              </button>
-            </div>
-          </form>
+          <AdminLayoutTab
+            settings={settings}
+            categories={categories}
+            busy={busy}
+            settingsDirty={settingsDirty}
+            updateSetting={updateSetting}
+            onSaveSettings={handleSaveSettings}
+            onResetDefaults={handleResetDefaults}
+          />
         ) : null}
 
         {tab === 'behavior' ? (
-          <form onSubmit={handleSaveSettings}>
-            <div className="admin-section-card">
-              <h3>Automatic Rotation Controls</h3>
-              <p className="admin-section-desc">Control how ads rotate automatically across all pages.</p>
-              <div className="field-grid">
-                <div className="field">
-                  <label htmlFor="b-name">Site Brand Name</label>
-                  <input id="b-name" className="input" maxLength={60} value={settings.siteName} onChange={(e) => updateSetting('siteName', e.target.value)} />
-                </div>
-                <div className="field">
-                  <label htmlFor="b-mode">Rotation Mode</label>
-                  <select id="b-mode" className="select" value={settings.rotationMode} onChange={(e) => updateSetting('rotationMode', e.target.value)}>
-                    <option value="auto-cycle">Auto-Cycle Timer (Automatic Rotation)</option>
-                    <option value="sequential">Sequential Manual (1 → 2 → 3 → 1)</option>
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor="b-sec">Auto-Cycle Interval Seconds (3–300)</label>
-                  <input id="b-sec" type="number" min="3" max="300" className="input" value={settings.autoCycleSeconds} onChange={(e) => updateSetting('autoCycleSeconds', e.target.value)} />
-                </div>
-                <div className="field">
-                  <label htmlFor="b-ptr">Starting Global Pointer</label>
-                  <input id="b-ptr" type="number" min="0" className="input" value={settings.globalPointer} onChange={(e) => updateSetting('globalPointer', e.target.value)} />
-                </div>
-              </div>
-            </div>
-
-            <div className="admin-section-card">
-              <h3>Easy Clickability Controls</h3>
-              <p className="admin-section-desc">Make every ad card effortless for real users to tap on mobile and desktop. (Automatic background ad-clicking or fake clicks are never used.)</p>
-              <div className="toggle-grid" style={{ marginBottom: '14px' }}>
-                <label className="toggle-row">
-                  <input type="checkbox" checked={Boolean(settings.wholeCardClickable)} onChange={(e) => updateSetting('wholeCardClickable', e.target.checked)} />
-                  <div><strong>Whole Card Clickable</strong><span>Tap anywhere on an ad card to open its active link.</span></div>
-                </label>
-                <label className="toggle-row">
-                  <input type="checkbox" checked={Boolean(settings.showCtaFullWidth)} onChange={(e) => updateSetting('showCtaFullWidth', e.target.checked)} />
-                  <div><strong>Full-Width Tap Button</strong><span>Large 44px+ thumb-friendly button across each card.</span></div>
-                </label>
-                <label className="toggle-row">
-                  <input type="checkbox" checked={Boolean(settings.openInNewTab)} onChange={(e) => updateSetting('openInNewTab', e.target.checked)} />
-                  <div><strong>Open Links in New Tab</strong><span>Keeps visitors on your site when opening an ad.</span></div>
-                </label>
-                <label className="toggle-row">
-                  <input type="checkbox" checked={Boolean(settings.autoAdvanceOnClick)} onChange={(e) => updateSetting('autoAdvanceOnClick', e.target.checked)} />
-                  <div><strong>Auto-Advance After Click</strong><span>Automatically rotates that card to its next link after a user click.</span></div>
-                </label>
-              </div>
-              <div className="field-grid">
-                <div className="field">
-                  <label htmlFor="b-cta">Default Button Label</label>
-                  <input id="b-cta" className="input" maxLength={40} value={settings.ctaDefaultLabel} onChange={(e) => updateSetting('ctaDefaultLabel', e.target.value)} />
-                </div>
-                <div className="field">
-                  <label htmlFor="b-hint">Card Tap Hint Text</label>
-                  <input id="b-hint" className="input" maxLength={80} value={settings.clickHintText} onChange={(e) => updateSetting('clickHintText', e.target.value)} />
-                </div>
-              </div>
-            </div>
-
-            <div className="admin-section-card">
-              <h3>Page Headings &amp; Announcement Banner</h3>
-              <p className="admin-section-desc">Edit the text shown at the top of the Ads stream and inside the bottom Hero section.</p>
-              <div className="field-grid">
-                <div className="field">
-                  <label htmlFor="c-stream-title">Stream Section Title</label>
-                  <input id="c-stream-title" className="input" maxLength={80} value={settings.streamTitle} onChange={(e) => updateSetting('streamTitle', e.target.value)} />
-                </div>
-                <div className="field">
-                  <label htmlFor="c-eyebrow">Hero Eyebrow Label</label>
-                  <input id="c-eyebrow" className="input" maxLength={80} value={settings.heroEyebrow} onChange={(e) => updateSetting('heroEyebrow', e.target.value)} />
-                </div>
-                <div className="field" style={{ gridColumn: '1 / -1' }}>
-                  <label htmlFor="c-hero-title">Hero Heading</label>
-                  <input id="c-hero-title" className="input" maxLength={120} value={settings.heroTitle} onChange={(e) => updateSetting('heroTitle', e.target.value)} />
-                </div>
-                <div className="field" style={{ gridColumn: '1 / -1' }}>
-                  <label htmlFor="c-hero-sub">Hero Subtitle</label>
-                  <textarea id="c-hero-sub" className="textarea" maxLength={400} value={settings.heroSubtitle} onChange={(e) => updateSetting('heroSubtitle', e.target.value)} />
-                </div>
-                <div className="field" style={{ gridColumn: '1 / -1' }}>
-                  <label htmlFor="c-notice">Optional Top Notice Banner (blank = hidden)</label>
-                  <input id="c-notice" className="input" maxLength={240} value={settings.activeNotice} onChange={(e) => updateSetting('activeNotice', e.target.value)} placeholder="e.g. Updated December 2026 rotating offers live now." />
-                </div>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              <button type="submit" className="btn btn-primary" disabled={busy}>
-                <Save size={14} /> Save All Behavior &amp; Copy Settings
-              </button>
-              <button type="button" className="btn" onClick={handleResetDefaults}>
-                <RotateCcw size={14} /> Reset Form to Defaults
-              </button>
-            </div>
-          </form>
+          <AdminBehaviorTab
+            settings={settings}
+            busy={busy}
+            settingsDirty={settingsDirty}
+            updateSetting={updateSetting}
+            onSaveSettings={handleSaveSettings}
+            onResetDefaults={handleResetDefaults}
+          />
         ) : null}
 
         {tab === 'tools' ? (
-          <>
-            <div className="admin-section-card">
-              <h3>Bulk Actions &amp; Backups</h3>
-              <p className="admin-section-desc">Organize priorities, pause/activate everything in one click, seed starter stacks, or export/import JSON.</p>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={handleAutoOrganize}>
-                  <Wand2 size={13} /> Auto-Organize All (1 → 2 → 3)
-                </button>
-                <button type="button" className="btn btn-sm" disabled={busy} onClick={handleLoadStarters}>
-                  Load 6 Starter Ads
-                </button>
-                <button type="button" className="btn btn-sm" disabled={busy} onClick={() => handleBulkStatus('active')}>
-                  <Play size={13} /> Activate All
-                </button>
-                <button type="button" className="btn btn-sm" disabled={busy} onClick={() => handleBulkStatus('paused')}>
-                  <Pause size={13} /> Pause All
-                </button>
-                <button type="button" className="btn btn-sm" onClick={handleExport}>
-                  <Download size={13} /> Export JSON Backup
-                </button>
-                <label className="btn btn-sm" style={{ cursor: 'pointer' }}>
-                  <Upload size={13} /> Import JSON
-                  <input type="file" accept="application/json" hidden onChange={handleImportFile} />
-                </label>
-                <button type="button" className="btn btn-danger btn-sm" disabled={busy} onClick={handleDeleteAll}>
-                  <Trash2 size={13} /> Delete All Ads
-                </button>
-              </div>
-            </div>
-
-            <div className="admin-section-card">
-              <h3>Link Breakdown by Format</h3>
-              <div className="cards-grid-3">
-                {Object.entries(FORMAT_META).map(([key, meta]) => (
-                  <div key={key} className="stat-item" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span><strong>{meta.label}</strong> <span className="slot-hint">({meta.shortDim})</span></span>
-                    <span className="format-badge">{stats.formatCounts[key] || 0}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </>
+          <AdminToolsTab
+            stats={stats}
+            adsCount={ads.length}
+            busy={busy}
+            onAutoOrganize={handleAutoOrganize}
+            onLoadStarters={handleLoadStarters}
+            onBulkStatus={handleBulkStatus}
+            onExport={handleExport}
+            onImportFile={handleImportFile}
+            onDeleteAll={handleDeleteAll}
+          />
         ) : null}
       </div>
     </section>
   );
 }
+export default AdminPage;

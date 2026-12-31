@@ -37,9 +37,9 @@ export const OperationType = {
   WRITE: 'write'
 };
 
-export function handleFirestoreError(error, operationType, path = null) {
+export function buildFirestoreErrorInfo(error, operationType, path = null) {
   const u = auth.currentUser;
-  const errInfo = {
+  return {
     error: error instanceof Error ? error.message : String(error),
     operationType,
     path,
@@ -56,6 +56,45 @@ export function handleFirestoreError(error, operationType, path = null) {
         })) || []
     }
   };
+}
+
+export function logFirestoreError(error, operationType, path = null) {
+  const errInfo = buildFirestoreErrorInfo(error, operationType, path);
   console.error('Firestore Error:', JSON.stringify(errInfo));
+  return errInfo;
+}
+
+export function handleFirestoreError(error, operationType, path = null) {
+  const errInfo = logFirestoreError(error, operationType, path);
   throw new Error(JSON.stringify(errInfo));
+}
+
+export function formatAuthError(error) {
+  const code = error?.code || '';
+  switch (code) {
+    case 'auth/operation-not-allowed':
+      return 'Email/Password sign-in is not yet enabled in Firebase Console for this project. Enable Email/Password under Authentication → Sign-in method (and add your admin account), or use Sign in with Google below.';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Invalid email or password. Double-check your credentials or use "Reset password".';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/too-many-requests':
+      return 'Too many failed attempts. Please wait a moment and try again.';
+    case 'auth/popup-blocked':
+      return 'Google Sign-In popup was blocked by your browser. Allow popups or open this page directly in a browser tab.';
+    case 'auth/popup-closed-by-user':
+      return 'Google Sign-In window was closed before finishing.';
+    case 'auth/cancelled-popup-request':
+      return 'Sign-in request was cancelled. Please try again.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not yet authorized in Firebase Authentication. Open the live https://adsweb.cloud.run/admin URL to sign in.';
+    case 'auth/network-request-failed':
+      return 'Network error while contacting authentication servers. Check your connection and try again.';
+    case 'auth/user-disabled':
+      return 'This account has been disabled in Firebase Authentication.';
+    default:
+      return error?.message || 'Sign-in failed. Please try again.';
+  }
 }

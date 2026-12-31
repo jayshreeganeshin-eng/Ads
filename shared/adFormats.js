@@ -93,13 +93,47 @@ export const FORMAT_META = {
 
 export const VALID_FORMATS = ['auto', ...Object.keys(FORMAT_META)];
 
+function decodeHtmlEntities(str = '') {
+  return String(str)
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#x27;/gi, "'");
+}
+
+function stripTrailingUrlPunctuation(rawUrl = '') {
+  let u = String(rawUrl || '').trim();
+  while (u.length > 0) {
+    const last = u[u.length - 1];
+    if (last === ',' || last === ';' || last === '.' || last === ']') {
+      u = u.slice(0, -1);
+      continue;
+    }
+    if (last === ')') {
+      const opens = (u.match(/\(/g) || []).length;
+      const closes = (u.match(/\)/g) || []).length;
+      if (closes > opens) {
+        u = u.slice(0, -1);
+        continue;
+      }
+    }
+    break;
+  }
+  return u;
+}
+
 export function isValidHttpUrl(rawUrl) {
   const url = String(rawUrl || '').trim();
   if (url.length < 10 || url.length > 2048) return false;
+  if (/[\s\u0000-\u001f\u007f"<>]/.test(url)) return false;
   if (!/^https?:\/\/[^/ ]+.*$/i.test(url)) return false;
   try {
     const parsed = new URL(url);
-    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname.length >= 3;
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname;
+    return host === 'localhost' || (host.length >= 3 && host.includes('.'));
   } catch {
     return false;
   }
@@ -116,26 +150,28 @@ export function extractDomainLabel(rawUrl) {
 export function detectAdFormat({ url = '', label = '', size = '', raw = '' } = {}) {
   const hay = `${url} ${label} ${size} ${raw}`.toLowerCase();
 
-  const sizeMatch = `${size} ${raw} ${url}`.match(/(\d{2,4})\s*[x×]\s*(\d{2,4})/i);
+  const sizeMatch = `${size} ${raw} ${url}`.match(/(?:^|[^a-z0-9])(\d{2,4})\s*[x×]\s*(\d{2,4})(?:$|[^a-z0-9])/i);
   let detectedSize = String(size || '').trim();
   if (sizeMatch) {
     const w = Number(sizeMatch[1]);
     const h = Number(sizeMatch[2]);
-    detectedSize = detectedSize || `${w}x${h}`;
-    if (w >= 900 && h >= 500) return { format: 'full', size: detectedSize };
-    if (Math.abs(w - h) <= 30 && w >= 180) return { format: 'square', size: detectedSize };
-    if (h >= 500 && w <= 320) return { format: 'skyscraper', size: detectedSize };
-    if (w >= 280 && w <= 360 && h >= 220 && h <= 300) return { format: 'rectangle', size: detectedSize };
-    if (w / Math.max(1, h) >= 3) return { format: 'banner', size: detectedSize };
+    if (w >= 50 && h >= 40 && w <= 4000 && h <= 4000) {
+      detectedSize = detectedSize || `${w}x${h}`;
+      if (w >= 900 && h >= 500) return { format: 'full', size: detectedSize };
+      if (Math.abs(w - h) <= 30 && w >= 180) return { format: 'square', size: detectedSize };
+      if (h >= 500 && w <= 320) return { format: 'skyscraper', size: detectedSize };
+      if (w >= 280 && w <= 360 && h >= 220 && h <= 300) return { format: 'rectangle', size: detectedSize };
+      if (w / Math.max(1, h) >= 3) return { format: 'banner', size: detectedSize };
+    }
   }
 
-  if (/(interstitial|vignette|fullscreen|full-page|fullpage|\bfull\b)/.test(hay)) {
+  if (/(interstitial|vignette|full-?screen|full-?page|full[\s_-]?(?:view|ad|unit|slot))/.test(hay) || hay.trim() === 'full') {
     return { format: 'full', size: detectedSize || 'Full' };
   }
   if (/(popup|pop-up|popunder|pop-under|onclick|modal)/.test(hay)) {
     return { format: 'popup', size: detectedSize || 'Popup' };
   }
-  if (/(preroll|outstream|instream|vast|vpaid|video|\.mp4|\.m3u8)/.test(hay)) {
+  if (/(preroll|outstream|instream|vast|vpaid|video|\.(mp4|m3u8|webm|mov)(?:[?#\s]|$))/.test(hay)) {
     return { format: 'video', size: detectedSize || '16:9' };
   }
   if (/(native|in-feed|infeed|taboola|outbrain|mgid|revcontent|sponsor)/.test(hay)) {
@@ -169,36 +205,40 @@ export function parseSmartPaste(rawText = '') {
   const seen = new Set();
 
   const pushUnique = (url, label, raw = '') => {
-    const cleanUrl = String(url || '').trim().replace(/[),.;]+$/, '');
+    const decodedUrl = decodeHtmlEntities(url);
+    const cleanUrl = stripTrailingUrlPunctuation(decodedUrl).replace(/^(https?):\/\//i, (_, p) => `${p.toLowerCase()}://`);
     if (!isValidHttpUrl(cleanUrl)) return;
     if (seen.has(cleanUrl)) return;
     seen.add(cleanUrl);
+    const cleanLabel = decodeHtmlEntities(String(label || '').replace(/\s+/g, ' ').trim());
     const hostLabel = extractDomainLabel(cleanUrl) || 'Ad Link';
-    const detected = detectAdFormat({ url: cleanUrl, label, raw });
+    const detected = detectAdFormat({ url: cleanUrl, label: cleanLabel, raw });
     results.push({
-      label: (label || `${hostLabel} (${FORMAT_META[detected.format]?.label || 'Link'})`).trim().slice(0, 120),
+      label: (cleanLabel || `${hostLabel} (${FORMAT_META[detected.format]?.label || 'Link'})`).trim().slice(0, 120),
       url: cleanUrl.slice(0, 2048),
       format: detected.format,
       size: detected.size.slice(0, 40)
     });
   };
 
+  const text = String(rawText || '');
+
   // HTML anchor tags
   const anchorRe = /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
-  for (const m of String(rawText).matchAll(anchorRe)) {
+  for (const m of text.matchAll(anchorRe)) {
     const inner = m[2].replace(/<[^>]+>/g, '').trim();
     pushUnique(m[1], inner, m[0]);
   }
 
   // Script / iframe / img src attributes
   const srcRe = /<(?:script|iframe|img)\b[^>]*src=["']([^"']+)["'][^>]*>/gi;
-  for (const m of String(rawText).matchAll(srcRe)) {
-    const altMatch = m[0].match(/alt=["']([^"']+)["']/i);
+  for (const m of text.matchAll(srcRe)) {
+    const altMatch = m[0].match(/(?:alt|title)=["']([^"']+)["']/i);
     pushUnique(m[1], altMatch?.[1] || '', m[0]);
   }
 
   // Plain URLs (optionally "Label | https://..." per line)
-  for (const line of String(rawText).split(/\r?\n/)) {
+  for (const line of text.split(/\r?\n/)) {
     const pipe = line.match(/^\s*([^|]{1,100}?)\s*\|\s*(https?:\/\/\S+)\s*$/i);
     if (pipe) {
       pushUnique(pipe[2], pipe[1], line);
@@ -215,13 +255,14 @@ export function parseSmartPaste(rawText = '') {
 
 export function buildRoundRobinQueue(ads = [], globalPointer = 0) {
   if (!Array.isArray(ads) || !ads.length) return [];
-  const ptr = Math.max(0, Number(globalPointer) || 0);
-  const maxLinks = Math.max(0, ...ads.map((a) => (Array.isArray(a.links) ? a.links.length : 0)));
+  const validAds = ads.filter((a) => a && Array.isArray(a.links) && a.links.length > 0);
+  if (!validAds.length) return [];
+  const ptr = Math.max(0, Math.trunc(Number(globalPointer) || 0));
+  const maxLinks = Math.max(0, ...validAds.map((a) => a.links.length));
   const queue = [];
   for (let round = 0; round < maxLinks; round += 1) {
-    for (let idx = 0; idx < ads.length; idx += 1) {
-      const ad = ads[idx];
-      if (!Array.isArray(ad.links) || !ad.links.length) continue;
+    for (let idx = 0; idx < validAds.length; idx += 1) {
+      const ad = validAds[idx];
       const linkIdx = (round + (Number(ad.activeIndex) || 0) + ptr) % ad.links.length;
       const link = ad.links[linkIdx];
       queue.push({
@@ -242,8 +283,9 @@ export function buildRoundRobinQueue(ads = [], globalPointer = 0) {
 }
 
 export function buildCyclicStream(ads = [], totalSlots = 12, globalPointer = 0) {
-  const safeTotal = Math.max(0, Number(totalSlots) || 0);
-  if (!ads.length) {
+  const safeTotal = Math.max(0, Math.trunc(Number(totalSlots) || 0));
+  const validAds = Array.isArray(ads) ? ads.filter((a) => a && Array.isArray(a.links) && a.links.length > 0) : [];
+  if (!validAds.length) {
     return Array.from({ length: safeTotal }, (_, idx) => ({
       slotNumber: idx + 1,
       stackIndex: (idx % 3) + 1,
@@ -252,7 +294,9 @@ export function buildCyclicStream(ads = [], totalSlots = 12, globalPointer = 0) 
     }));
   }
 
-  const queue = buildRoundRobinQueue(ads, globalPointer);
+  // Build unshifted base queue so rotating by globalPointer advances smoothly
+  // without double-shifting both ad order and link index at once.
+  const queue = buildRoundRobinQueue(validAds, 0);
   if (!queue.length) {
     return Array.from({ length: safeTotal }, (_, idx) => ({
       slotNumber: idx + 1,
@@ -262,13 +306,14 @@ export function buildCyclicStream(ads = [], totalSlots = 12, globalPointer = 0) 
     }));
   }
 
-  const ptr = ((Number(globalPointer) % queue.length) + queue.length) % queue.length;
+  const rawPtr = Math.trunc(Number(globalPointer) || 0);
+  const ptr = ((rawPtr % queue.length) + queue.length) % queue.length;
   return Array.from({ length: safeTotal }, (_, idx) => {
     const item = queue[(idx + ptr) % queue.length];
     return {
       ...item,
       slotNumber: idx + 1,
-      round: Math.floor(idx / Math.max(1, ads.length)) + 1,
+      round: Math.floor(idx / validAds.length) + 1,
       empty: false
     };
   });

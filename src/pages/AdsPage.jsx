@@ -1,16 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ExternalLink,
-  RefreshCw,
-  PlusCircle,
-  Play,
-  Pause,
-  Sparkles,
-  ChevronLeft,
-  ChevronRight,
-  ArrowUp,
   ArrowRight,
-  Search
+  ArrowUp,
+  ExternalLink,
+  Pause,
+  Play,
+  PlusCircle,
+  RefreshCw,
+  Sparkles
 } from 'lucide-react';
 import { AdSlot } from '../components/AdSlot';
 import { AdEmbed, formatDisplayDomain } from '../components/AdEmbed';
@@ -25,8 +22,10 @@ import { DEFAULT_SETTINGS } from '../../shared/siteConfig.js';
 const INTRO_PARAGRAPHS = [
   'Welcome to the live Ads page—built specifically to display unlimited rotating paragraph ad slots arranged in a repeating 1 → 2 → 3 → 1 cyclic stack.',
   'Every active campaign rotates evenly across both paragraph breaks and the infinite-scroll feed above, automatically classifying banners, rectangles, squares, skyscrapers, fullscreen interstitials, popups, native cards, video placements, and smartlinks.',
-  'Scroll down continuously to load additional cyclic batches without limit, switch between Stack Cards and All Links Table views, or click any card directly to open and advance the stack.'
+  'Scroll down continuously to load additional cyclic batches without limit, or click into Ad’s Research and About to inspect every benchmark alongside live inline placements.'
 ];
+
+const AUTO_SCROLL_SOFT_CAP = 120;
 
 export function AdsPage({
   snapshot,
@@ -35,7 +34,6 @@ export function AdsPage({
   isAutoCycling,
   onToggleAutoCycle,
   onCycleAll,
-  onStepPrev,
   onNavigate
 }) {
   const cfg = useMemo(
@@ -45,31 +43,13 @@ export function AdsPage({
 
   const liveAds = snapshot?.ads || [];
   const [useDemo, setUseDemo] = useState(false);
-  const [viewMode, setViewMode] = useState(cfg.defaultViewMode || 'cards');
-  const [categoryFilter, setCategoryFilter] = useState(cfg.defaultCategory || 'All');
-  const [formatFilter, setFormatFilter] = useState(cfg.defaultFormat || 'all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState('priority');
   const [visibleCount, setVisibleCount] = useState(cfg.initialSlots || 12);
   const [autoLoad, setAutoLoad] = useState(cfg.showAutoLoadScroll !== false);
   const [cardOffsets, setCardOffsets] = useState({});
   const sentinelRef = useRef(null);
 
-  // Sync defaults when admin updates settings from Firestore
   useEffect(() => {
-    setViewMode(cfg.defaultViewMode || 'cards');
-  }, [cfg.defaultViewMode]);
-
-  useEffect(() => {
-    setCategoryFilter(cfg.defaultCategory || 'All');
-  }, [cfg.defaultCategory]);
-
-  useEffect(() => {
-    setFormatFilter(cfg.defaultFormat || 'all');
-  }, [cfg.defaultFormat]);
-
-  useEffect(() => {
-    setVisibleCount((prev) => (prev < (cfg.initialSlots || 12) ? cfg.initialSlots || 12 : cfg.initialSlots || 12));
+    setVisibleCount(cfg.initialSlots || 12);
   }, [cfg.initialSlots]);
 
   useEffect(() => {
@@ -78,29 +58,9 @@ export function AdsPage({
 
   const activeSourceAds = useDemo && liveAds.length === 0 ? DEMO_PREVIEW_ADS : liveAds;
 
-  const categories = useMemo(() => {
-    const set = new Set(['All']);
-    activeSourceAds.forEach((a) => {
-      if (a.category) set.add(a.category);
-    });
-    return Array.from(set);
-  }, [activeSourceAds]);
-
-  const formatCounts = useMemo(() => {
-    const counts = { all: 0 };
-    Object.keys(FORMAT_META).forEach((k) => { counts[k] = 0; });
-    activeSourceAds.forEach((a) => {
-      (a.links || []).forEach((l) => {
-        const fmt = resolveFormat(l).format;
-        counts[fmt] = (counts[fmt] || 0) + 1;
-        counts.all += 1;
-      });
-    });
-    return counts;
-  }, [activeSourceAds]);
-
   const filteredAds = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const categoryFilter = cfg.defaultCategory || 'All';
+    const formatFilter = cfg.defaultFormat || 'all';
     const list = activeSourceAds
       .filter((a) => categoryFilter === 'All' || a.category === categoryFilter)
       .map((a) => {
@@ -109,63 +69,63 @@ export function AdsPage({
         return { ...a, links: matchingLinks };
       })
       .filter((a) => a.links && a.links.length > 0)
-      .filter((a) => {
-        if (!q) return true;
-        const inText =
-          (a.title || '').toLowerCase().includes(q) ||
-          (a.paragraph || '').toLowerCase().includes(q) ||
-          (a.category || '').toLowerCase().includes(q);
-        const inLinks = (a.links || []).some(
-          (l) =>
-            (l.label || '').toLowerCase().includes(q) ||
-            (l.url || '').toLowerCase().includes(q)
-        );
-        return inText || inLinks;
-      });
+      .sort((a, b) => (b.priority || 0) - (a.priority || 0) || (b.createdAt || 0) - (a.createdAt || 0));
 
-    return [...list].sort((a, b) => {
-      if (sortBy === 'newest') return (b.createdAt || 0) - (a.createdAt || 0);
-      if (sortBy === 'links') return (b.links?.length || 0) - (a.links?.length || 0);
-      return (b.priority || 0) - (a.priority || 0) || (b.createdAt || 0) - (a.createdAt || 0);
-    });
-  }, [activeSourceAds, categoryFilter, formatFilter, searchQuery, sortBy]);
+    // Never leave the public Home page blank if an admin default filter matches 0 live ads
+    if (list.length === 0 && activeSourceAds.length > 0) {
+      return [...activeSourceAds]
+        .filter((a) => a.links && a.links.length > 0)
+        .sort((a, b) => (b.priority || 0) - (a.priority || 0) || (b.createdAt || 0) - (a.createdAt || 0));
+    }
+    return list;
+  }, [activeSourceAds, cfg.defaultCategory, cfg.defaultFormat]);
 
   const streamItems = useMemo(
     () => buildCyclicStream(filteredAds, visibleCount, globalPointer),
     [filteredAds, visibleCount, globalPointer]
   );
 
-  // Infinite scroll auto-loader
+  const viewMode = cfg.defaultViewMode === 'table' ? 'table' : 'cards';
+  const hasRenderableSlots = filteredAds.length > 0 || cfg.showEmptyPlaceholders !== false;
+
+  // Infinite scroll auto-loader with soft cap to avoid runaway iframe mounting
   useEffect(() => {
-    if (!autoLoad || !cfg.showStreamSection) return undefined;
+    if (!autoLoad || !cfg.showStreamSection || !hasRenderableSlots) return undefined;
+    if (visibleCount >= AUTO_SCROLL_SOFT_CAP) return undefined;
     const node = sentinelRef.current;
     if (!node || typeof IntersectionObserver === 'undefined') return undefined;
     const obs = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
-          setVisibleCount((prev) => prev + (cfg.loadMoreStep || 6));
+          const step = Math.max(3, cfg.loadMoreStep || 6);
+          setVisibleCount((prev) => Math.min(AUTO_SCROLL_SOFT_CAP, prev + step));
         }
       },
       { rootMargin: '180px' }
     );
     obs.observe(node);
     return () => obs.disconnect();
-  }, [autoLoad, cfg.showStreamSection, cfg.loadMoreStep, viewMode, filteredAds.length]);
+  }, [autoLoad, cfg.showStreamSection, cfg.loadMoreStep, hasRenderableSlots, visibleCount]);
 
   const totalLinks = activeSourceAds.reduce((sum, a) => sum + (a.links?.length || 0), 0);
-  const wholeClickable = cfg.wholeCardClickable !== false;
   const openNewTab = cfg.openInNewTab !== false;
-  const fullWidthCta = cfg.showCtaFullWidth !== false;
-  const showBadges = cfg.showAdBadges !== false;
   const dense = cfg.cardDensity === 'compact';
   const freq = Math.max(1, Number(cfg.paragraphFrequency) || 1);
 
-  const handleCardLinkClick = (slotNumber) => {
+  const handleLinkClick = (slotNumber) => {
     if (cfg.autoAdvanceOnClick !== false) {
       setTimeout(() => {
         setCardOffsets((prev) => ({ ...prev, [slotNumber]: (prev[slotNumber] || 0) + 1 }));
       }, 150);
     }
+  };
+
+  const resolveItemLink = (item) => {
+    const localShift = cardOffsets[item.slotNumber] || 0;
+    const matchedAd = filteredAds.find((a) => a.id === item.adId);
+    const allAdLinks = matchedAd?.links?.length ? matchedAd.links : [item.link];
+    const rotatedIdx = (item.linkNumber - 1 + localShift) % allAdLinks.length;
+    return allAdLinks[rotatedIdx] || item.link;
   };
 
   const heroSection = (
@@ -216,7 +176,9 @@ export function AdsPage({
           <div className="stat-strip" aria-label="Live stack metrics">
             <div className="stat-item">
               <div className="stat-value">{activeSourceAds.length}</div>
-              <div className="stat-label">{useDemo && liveAds.length === 0 ? 'Preview Paragraph Ads' : 'Active Paragraph Ads'}</div>
+              <div className="stat-label">
+                {useDemo && liveAds.length === 0 ? 'Preview Paragraph Ads' : 'Active Paragraph Ads'}
+              </div>
             </div>
             <div className="stat-item">
               <div className="stat-value">{totalLinks}</div>
@@ -246,7 +208,7 @@ export function AdsPage({
         ) : null}
 
         {liveAds.length === 0 && !useDemo ? (
-          <div className="alert alert-warn" style={{ marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+          <div className="alert alert-warn alert-flex" style={{ marginBottom: '12px' }}>
             <span>
               No live ads are published yet. Click <strong>Try Preview Stack</strong> to preview rotating ads right here.
             </span>
@@ -267,8 +229,7 @@ export function AdsPage({
                 return (
                   <aside
                     key={`empty-${item.slotNumber}`}
-                    className="ad-slot ad-slot-empty"
-                    style={{ flexDirection: 'column', alignItems: 'flex-start', padding: '16px' }}
+                    className="ad-slot ad-slot-empty ad-slot-empty-card"
                   >
                     <span className="slot-tag slot-tag-neutral">
                       Stream Slot #{item.slotNumber} · Stack {item.stackIndex}
@@ -280,12 +241,7 @@ export function AdsPage({
                 );
               }
 
-              const localShift = cardOffsets[item.slotNumber] || 0;
-              const matchedAd = filteredAds.find((a) => a.id === item.adId);
-              const allAdLinks = matchedAd?.links?.length ? matchedAd.links : [item.link];
-              const rotatedIdx = (item.linkNumber - 1 + localShift) % allAdLinks.length;
-              const activeLink = allAdLinks[rotatedIdx] || item.link;
-
+              const activeLink = resolveItemLink(item);
               const fmt = resolveFormat(activeLink);
               const rawCopy = (item.paragraph || '').trim();
               const hasCustomCopy = rawCopy && rawCopy.toLowerCase() !== 'sponsored paragraph placement';
@@ -313,6 +269,7 @@ export function AdsPage({
                     compact={dense}
                     isDemo={useDemo && liveAds.length === 0}
                     openInNewTab={openNewTab}
+                    onLinkClick={() => handleLinkClick(item.slotNumber)}
                   />
                 </article>
               );
@@ -344,9 +301,12 @@ export function AdsPage({
                       </tr>
                     );
                   }
-                  const fmt = resolveFormat(item.link);
+                  const activeLink = resolveItemLink(item);
+                  const fmt = resolveFormat(activeLink);
                   const meta = FORMAT_META[fmt.format] || FORMAT_META.smartlink;
-                  const domain = formatDisplayDomain(item.link.url);
+                  const domain = formatDisplayDomain(activeLink.url);
+                  const rawCopy = (item.paragraph || '').trim();
+                  const safeCopy = rawCopy && rawCopy.toLowerCase() !== 'sponsored paragraph placement' ? rawCopy : '';
                   return (
                     <tr key={`row-${item.slotNumber}`}>
                       <td className="mono">#{item.slotNumber}</td>
@@ -354,23 +314,24 @@ export function AdsPage({
                       <td><span className="format-badge">{meta.label}</span></td>
                       <td style={{ minWidth: '240px', padding: '6px' }}>
                         <AdEmbed
-                          link={item.link}
+                          link={activeLink}
                           title={item.title}
-                          paragraph={item.paragraph}
+                          paragraph={safeCopy}
                           format={fmt.format}
                           eager={item.slotNumber <= 2}
                           compact
                           isDemo={useDemo && liveAds.length === 0}
                           openInNewTab={openNewTab}
+                          onLinkClick={() => handleLinkClick(item.slotNumber)}
                         />
                       </td>
                       <td>
                         <a
-                          href={item.link.url}
+                          href={activeLink.url}
                           target={openNewTab ? '_blank' : undefined}
                           rel={openNewTab ? 'sponsored noopener noreferrer' : 'sponsored'}
                           className="ad-inline-domain-link mono"
-                          onClick={() => handleCardLinkClick(item.slotNumber)}
+                          onClick={() => handleLinkClick(item.slotNumber)}
                         >
                           {domain}
                           <ExternalLink size={12} aria-hidden="true" />
@@ -386,7 +347,12 @@ export function AdsPage({
 
         <div ref={sentinelRef} className="load-more-bar">
           <span className="slot-hint mono">
-            Showing slots 1–{visibleCount} · {autoLoad ? 'Auto-load on scroll' : 'Manual load mode'}
+            Showing slots 1–{visibleCount} ·{' '}
+            {autoLoad
+              ? visibleCount >= AUTO_SCROLL_SOFT_CAP
+                ? 'Auto-load paused (click to load more)'
+                : 'Auto-load on scroll'
+              : 'Manual load mode'}
           </span>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <button
@@ -443,7 +409,7 @@ export function AdsPage({
     </section>
   );
 
-  // Permanently: Ads FIRST, paragraphs second, Hero + Stats locked at the bottom!
+  // Permanently locked: Ads FIRST, paragraphs second, Hero + Stats at bottom
   return (
     <>
       {streamSection}

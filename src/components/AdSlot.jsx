@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { resolveFormat } from '../utils/adFormats';
 import { DEFAULT_SETTINGS } from '../../shared/siteConfig.js';
 import { AdEmbed } from './AdEmbed';
@@ -12,13 +12,12 @@ export function AdSlot({
   isDemo = false,
   onTryPreview
 }) {
-  const [localOffset] = useState(0);
-
   const cfg = { ...DEFAULT_SETTINGS, ...(settings || {}) };
   const openNewTab = cfg.openInNewTab !== false;
   const dense = cfg.cardDensity === 'compact' || compact;
+  const validAds = Array.isArray(ads) ? ads.filter((a) => a && Array.isArray(a.links) && a.links.length > 0) : [];
 
-  if (!ads || ads.length === 0) {
+  if (validAds.length === 0) {
     if (cfg.showEmptyPlaceholders === false) return null;
     const stackPos = ((slotNumber - 1) % 3) + 1;
     return (
@@ -40,13 +39,12 @@ export function AdSlot({
     );
   }
 
-  const effectivePointer = globalPointer + localOffset;
-  const adIndex = (slotNumber - 1 + effectivePointer) % ads.length;
-  const ad = ads[adIndex];
-  const links = ad?.links || [];
-  const linkIndex = links.length
-    ? (Math.floor((slotNumber - 1) / Math.max(1, ads.length)) + effectivePointer + (ad.activeIndex || 0)) % links.length
-    : 0;
+  const effectivePointer = Math.max(0, Math.trunc(Number(globalPointer) || 0));
+  const adIndex = (slotNumber - 1 + effectivePointer) % validAds.length;
+  const ad = validAds[adIndex];
+  const links = ad.links;
+  const linkIndex =
+    (Math.floor((slotNumber - 1) / validAds.length) + effectivePointer + (ad.activeIndex || 0)) % links.length;
   const link = links[linkIndex] || links[0];
   const resolved = resolveFormat(link);
   const isInternalPreview = isDemo || ad?.isDemo;
