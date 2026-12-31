@@ -124,7 +124,7 @@ function buildSettingsPayload(settings, ownerId) {
     showStreamSection: s.showStreamSection,
     showParagraphAds: s.showParagraphAds,
     showEmptyPlaceholders: s.showEmptyPlaceholders,
-    showFiltersBar: s.showFiltersBar,
+    showFiltersBar: false,
     showAutoLoadScroll: s.showAutoLoadScroll,
     showStatsStrip: s.showStatsStrip,
     showAdBadges: s.showAdBadges,
@@ -1210,9 +1210,9 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
                   <input type="checkbox" checked={Boolean(settings.showEmptyPlaceholders)} onChange={(e) => updateSetting('showEmptyPlaceholders', e.target.checked)} />
                   <div><strong>Show Empty Slot Boxes</strong><span>Display dashed placeholders when 0 ads match.</span></div>
                 </label>
-                <label className="toggle-row">
-                  <input type="checkbox" checked={Boolean(settings.showFiltersBar)} onChange={(e) => updateSetting('showFiltersBar', e.target.checked)} />
-                  <div><strong>Show Filters &amp; Search Bar</strong><span>Display Search, Sort, Category, and Format pills.</span></div>
+                <label className="toggle-row" style={{ opacity: 0.78, cursor: 'not-allowed' }}>
+                  <input type="checkbox" checked={false} disabled readOnly />
+                  <div><strong>Stream Header &amp; Filters Removed</strong><span>Permanent: live ads start immediately at top with no bars.</span></div>
                 </label>
                 <label className="toggle-row">
                   <input type="checkbox" checked={Boolean(settings.showAutoLoadScroll)} onChange={(e) => updateSetting('showAutoLoadScroll', e.target.checked)} />

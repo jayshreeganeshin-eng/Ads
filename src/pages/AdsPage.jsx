@@ -245,53 +245,10 @@ export function AdsPage({
           </div>
         ) : null}
 
-        <div className="stream-compact-header">
-          <div className="stream-compact-title-wrap">
-            <div className="section-kicker" style={{ marginBottom: '2px' }}>
-              Unlimited Feed · Step #{globalPointer + 1}
-              {isAutoCycling ? ` · Auto ${cfg.autoCycleSeconds}s` : ''}
-              {useDemo && liveAds.length === 0 ? ' · Preview Mode' : ''}
-            </div>
-            <h2 style={{ marginBottom: 0, fontSize: 'clamp(1.25rem, 2.2vw, 1.65rem)' }}>
-              {cfg.streamTitle || DEFAULT_SETTINGS.streamTitle}
-            </h2>
-          </div>
-
-          <div className="stream-quick-controls">
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={onCycleAll}
-              title="Advance all ad stacks"
-            >
-              <RefreshCw size={13} aria-hidden="true" />
-              Cycle
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${isAutoCycling ? 'btn-active-emerald' : ''}`}
-              onClick={onToggleAutoCycle}
-            >
-              {isAutoCycling ? <Pause size={13} aria-hidden="true" /> : <Play size={13} aria-hidden="true" />}
-              {isAutoCycling ? 'Auto On' : 'Auto'}
-            </button>
-            {cfg.showPreviewButton && liveAds.length === 0 ? (
-              <button
-                type="button"
-                className={`btn btn-sm ${useDemo ? 'btn-active-ochre' : ''}`}
-                onClick={() => setUseDemo((d) => !d)}
-              >
-                <Sparkles size={13} aria-hidden="true" />
-                {useDemo ? 'Exit Preview' : 'Try Preview Stack'}
-              </button>
-            ) : null}
-          </div>
-        </div>
-
         {liveAds.length === 0 && !useDemo ? (
-          <div className="alert alert-warn" style={{ marginBottom: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+          <div className="alert alert-warn" style={{ marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
             <span>
-              No live ads are published yet. Click <strong>Try Preview Stack</strong> to preview clickable rotating ads right here.
+              No live ads are published yet. Click <strong>Try Preview Stack</strong> to preview rotating ads right here.
             </span>
             {cfg.showPreviewButton ? (
               <button type="button" className="btn btn-primary btn-sm" onClick={() => setUseDemo(true)}>
@@ -300,100 +257,6 @@ export function AdsPage({
               </button>
             ) : null}
           </div>
-        ) : null}
-
-        {cfg.showFiltersBar !== false ? (
-          <>
-            <div className="toolbar toolbar-tight">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <div className="tablist" role="tablist" aria-label="Display mode">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={viewMode === 'cards'}
-                    className={`tab-btn ${viewMode === 'cards' ? 'active' : ''}`}
-                    onClick={() => setViewMode('cards')}
-                  >
-                    Stack Cards
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={viewMode === 'table'}
-                    className={`tab-btn ${viewMode === 'table' ? 'active' : ''}`}
-                    onClick={() => setViewMode('table')}
-                  >
-                    All Links Table
-                  </button>
-                </div>
-
-                <div className="tablist" aria-label="Step rotation">
-                  <button type="button" className="tab-btn" onClick={onStepPrev} aria-label="Previous step">
-                    <ChevronLeft size={14} style={{ verticalAlign: 'middle' }} /> Prev
-                  </button>
-                  <button type="button" className="tab-btn" onClick={onCycleAll} aria-label="Next step">
-                    Next <ChevronRight size={14} style={{ verticalAlign: 'middle' }} />
-                  </button>
-                </div>
-              </div>
-
-              <div className="stream-search-sort">
-                <div className="search-input-wrap">
-                  <Search size={14} className="search-icon" aria-hidden="true" />
-                  <input
-                    type="search"
-                    className="input input-sm"
-                    placeholder="Search ads or links…"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                  />
-                </div>
-                <select
-                  className="select select-sm"
-                  aria-label="Sort ads"
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
-                >
-                  <option value="priority">Sort: Priority</option>
-                  <option value="newest">Sort: Newest</option>
-                  <option value="links">Sort: Most Links</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="chip-row" style={{ marginBottom: '8px' }} aria-label="Category filter">
-              {categories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  className={`chip ${categoryFilter === cat ? 'active' : ''}`}
-                  onClick={() => setCategoryFilter(cat)}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-
-            <div className="chip-row" style={{ marginBottom: '16px' }} aria-label="Format filter">
-              <button
-                type="button"
-                className={`chip ${formatFilter === 'all' ? 'active' : ''}`}
-                onClick={() => setFormatFilter('all')}
-              >
-                All Formats ({formatCounts.all || 0})
-              </button>
-              {Object.entries(FORMAT_META).map(([key, meta]) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`chip ${formatFilter === key ? 'active' : ''}`}
-                  onClick={() => setFormatFilter(key)}
-                >
-                  {meta.label} ({formatCounts[key] || 0})
-                </button>
-              ))}
-            </div>
-          </>
         ) : null}
 
         {viewMode === 'cards' ? (
