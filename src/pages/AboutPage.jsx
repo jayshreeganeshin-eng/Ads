@@ -70,16 +70,18 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
             {ABOUT_PARAGRAPHS.map((para, idx) => (
               <React.Fragment key={idx}>
                 <h2 className="editorial-subheading">{para.heading}</h2>
-                <p className="editorial-paragraph">{para.text}</p>
-                {showAds && (idx + 1) % freq === 0 ? (
-                  <AdSlot
-                    slotNumber={Math.floor(idx / freq) + 1}
-                    ads={ads}
-                    globalPointer={globalPointer}
-                    settings={cfg}
-                    compact
-                  />
-                ) : null}
+                <div className="editorial-pair">
+                  <p className="editorial-paragraph">{para.text}</p>
+                  {showAds && (idx + 1) % freq === 0 ? (
+                    <AdSlot
+                      slotNumber={Math.floor(idx / freq) + 1}
+                      ads={ads}
+                      globalPointer={globalPointer}
+                      settings={cfg}
+                      compact
+                    />
+                  ) : null}
+                </div>
               </React.Fragment>
             ))}
           </div>

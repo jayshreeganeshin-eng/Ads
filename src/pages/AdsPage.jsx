@@ -600,7 +600,7 @@ export function AdsPage({
       <div className="container">
         <div className="editorial-flow">
           {INTRO_PARAGRAPHS.map((para, idx) => (
-            <React.Fragment key={idx}>
+            <div key={idx} className="editorial-pair">
               <p className="editorial-paragraph">{para}</p>
               {cfg.showParagraphAds !== false && (idx + 1) % freq === 0 ? (
                 <AdSlot
@@ -612,7 +612,7 @@ export function AdsPage({
                   onTryPreview={liveAds.length === 0 ? () => setUseDemo(true) : undefined}
                 />
               ) : null}
-            </React.Fragment>
+            </div>
           ))}
         </div>
       </div>

@@ -186,8 +186,10 @@ export function ResearchesPage({ snapshot, globalPointer, settings: propSettings
             {AI_SLOP_PARAGRAPHS.map((item, idx) => (
               <React.Fragment key={item.id || idx}>
                 {item.heading ? <h3 className="editorial-subheading">{item.heading}</h3> : null}
-                <p className="editorial-paragraph">{item.text}</p>
-                {maybeRenderSlot()}
+                <div className="editorial-pair">
+                  <p className="editorial-paragraph">{item.text}</p>
+                  {maybeRenderSlot()}
+                </div>
               </React.Fragment>
             ))}
           </div>
@@ -290,10 +292,10 @@ export function ResearchesPage({ snapshot, globalPointer, settings: propSettings
 
           <div className="editorial-flow" style={{ marginBottom: '28px' }}>
             {HOW_ADS_WORK_PARAGRAPHS.map((text, idx) => (
-              <React.Fragment key={idx}>
+              <div key={idx} className="editorial-pair">
                 <p className="editorial-paragraph">{text}</p>
                 {maybeRenderSlot()}
-              </React.Fragment>
+              </div>
             ))}
           </div>
 
@@ -374,13 +376,13 @@ export function ResearchesPage({ snapshot, globalPointer, settings: propSettings
 
           <div className="editorial-flow" style={{ marginBottom: '24px' }}>
             {FIGHT_SLOP_PARAGRAPHS.map((fp, idx) => (
-              <React.Fragment key={idx}>
+              <div key={idx} className="editorial-pair">
                 <article className="card">
                   <div className="section-kicker">{fp.role}</div>
                   <p style={{ margin: 0 }}>{fp.text}</p>
                 </article>
                 {maybeRenderSlot()}
-              </React.Fragment>
+              </div>
             ))}
           </div>
 
@@ -637,13 +639,15 @@ export function ResearchesPage({ snapshot, globalPointer, settings: propSettings
           </div>
 
           <div className="editorial-flow" style={{ marginBottom: '20px' }}>
-            <p className="editorial-paragraph">
-              Topic intent works alongside geography as a primary multiplier of ad value. Pages
-              reaching buyers comparing insurance, software, finance, or home projects earn far
-              more per thousand impressions than general viral entertainment pages—and pairing the
-              right ad format to each paragraph break lifts viewability without destroying reading flow.
-            </p>
-            {maybeRenderSlot()}
+            <div className="editorial-pair">
+              <p className="editorial-paragraph">
+                Topic intent works alongside geography as a primary multiplier of ad value. Pages
+                reaching buyers comparing insurance, software, finance, or home projects earn far
+                more per thousand impressions than general viral entertainment pages—and pairing the
+                right ad format to each paragraph break lifts viewability without destroying reading flow.
+              </p>
+              {maybeRenderSlot()}
+            </div>
           </div>
 
           <div className="cards-grid-2">
@@ -695,14 +699,14 @@ export function ResearchesPage({ snapshot, globalPointer, settings: propSettings
 
           <div className="editorial-flow">
             {PLAYBOOK_CARDS.map((card) => (
-              <React.Fragment key={card.num}>
+              <div key={card.num} className="editorial-pair">
                 <article className="card">
                   <div className="section-kicker">Factor {card.num}</div>
                   <h3>{card.title}</h3>
                   <p style={{ margin: 0 }}>{card.body}</p>
                 </article>
                 {maybeRenderSlot()}
-              </React.Fragment>
+              </div>
             ))}
           </div>
 
