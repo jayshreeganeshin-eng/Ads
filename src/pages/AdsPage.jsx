@@ -287,37 +287,20 @@ export function AdsPage({
               const activeLink = allAdLinks[rotatedIdx] || item.link;
 
               const fmt = resolveFormat(activeLink);
-              const meta = FORMAT_META[fmt.format] || FORMAT_META.smartlink;
               const rawCopy = (item.paragraph || '').trim();
               const hasCustomCopy = rawCopy && rawCopy.toLowerCase() !== 'sponsored paragraph placement';
-              const domain = activeLink ? formatDisplayDomain(activeLink.url) : '';
 
               return (
                 <article
                   key={`card-${item.slotNumber}`}
                   className={`ad-slot ad-slot-live ad-slot-content-card ad-slot-format-${fmt.format} ${dense ? 'ad-slot-dense' : ''}`}
+                  aria-label={`Sponsored ad slot ${item.slotNumber}`}
                 >
-                  {showBadges || hasCustomCopy ? (
+                  {hasCustomCopy ? (
                     <div className="ad-slot-content-head">
-                      {showBadges ? (
-                        <div className="ad-slot-meta" style={{ marginBottom: hasCustomCopy ? '6px' : 0 }}>
-                          <span className="slot-tag">
-                            {useDemo && liveAds.length === 0 ? `Preview #${item.slotNumber}` : `Slot #${item.slotNumber}`} · Stack {item.stackIndex}
-                          </span>
-                          <span className="format-badge">
-                            {meta.label}{fmt.size ? ` · ${fmt.size}` : ''}
-                          </span>
-                          <span className="slot-hint mono" style={{ marginLeft: 'auto' }}>
-                            {item.category} · {rotatedIdx + 1}/{allAdLinks.length}
-                          </span>
-                        </div>
-                      ) : null}
-
-                      {hasCustomCopy ? (
-                        <p className="ad-slot-copy" style={{ marginBottom: 0 }}>
-                          {dense && rawCopy.length > 140 ? `${rawCopy.slice(0, 137)}…` : rawCopy}
-                        </p>
-                      ) : null}
+                      <p className="ad-slot-copy" style={{ marginBottom: 0 }}>
+                        {dense && rawCopy.length > 140 ? `${rawCopy.slice(0, 137)}…` : rawCopy}
+                      </p>
                     </div>
                   ) : null}
 
@@ -331,33 +314,6 @@ export function AdsPage({
                     isDemo={useDemo && liveAds.length === 0}
                     openInNewTab={openNewTab}
                   />
-
-                  <div className="ad-slot-content-foot">
-                    <a
-                      href={activeLink.url}
-                      target={openNewTab ? '_blank' : undefined}
-                      rel={openNewTab ? 'sponsored noopener noreferrer' : 'sponsored'}
-                      className="ad-inline-domain-link mono"
-                      onClick={() => handleCardLinkClick(item.slotNumber)}
-                    >
-                      <span>{domain}</span>
-                      <ExternalLink size={12} aria-hidden="true" />
-                    </a>
-                    {allAdLinks.length > 1 ? (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm ad-slot-next-btn"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setCardOffsets((prev) => ({ ...prev, [item.slotNumber]: (prev[item.slotNumber] || 0) + 1 }));
-                        }}
-                        aria-label={`Next link in slot ${item.slotNumber}`}
-                      >
-                        <RefreshCw size={12} aria-hidden="true" />
-                        Next
-                      </button>
-                    ) : null}
-                  </div>
                 </article>
               );
             })}

@@ -127,7 +127,7 @@ function buildSettingsPayload(settings, ownerId) {
     showFiltersBar: false,
     showAutoLoadScroll: s.showAutoLoadScroll,
     showStatsStrip: s.showStatsStrip,
-    showAdBadges: s.showAdBadges,
+    showAdBadges: false,
     showResearchAds: s.showResearchAds,
     showAboutAds: s.showAboutAds,
     showPreviewButton: s.showPreviewButton,
@@ -1222,9 +1222,9 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
                   <input type="checkbox" checked={Boolean(settings.showStatsStrip)} onChange={(e) => updateSetting('showStatsStrip', e.target.checked)} />
                   <div><strong>Show Live Metrics Box</strong><span>Display the 4-box stats card inside the Hero section.</span></div>
                 </label>
-                <label className="toggle-row">
-                  <input type="checkbox" checked={Boolean(settings.showAdBadges)} onChange={(e) => updateSetting('showAdBadges', e.target.checked)} />
-                  <div><strong>Show Slot &amp; Format Badges</strong><span>Display Slot #, Stack #, and Format tags on cards.</span></div>
+                <label className="toggle-row" style={{ opacity: 0.78, cursor: 'not-allowed' }}>
+                  <input type="checkbox" checked={false} disabled readOnly />
+                  <div><strong>Card Badges &amp; Footer Removed</strong><span>Permanent: ad cards show clean content only.</span></div>
                 </label>
                 <label className="toggle-row">
                   <input type="checkbox" checked={Boolean(settings.showPreviewButton)} onChange={(e) => updateSetting('showPreviewButton', e.target.checked)} />
