@@ -1,0 +1,84 @@
+{
+  "entities": {
+    "AdItem": {
+      "title": "Paragraph Ad Stack Item",
+      "description": "One paragraph-level ad slot containing 1 to 15 validated outbound ad links rotated cyclically across public pages.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 120 },
+        "paragraph": { "type": "string", "maxLength": 4000 },
+        "category": { "type": "string", "maxLength": 60 },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": { "type": "string", "maxLength": 120 },
+              "url": { "type": "string", "maxLength": 2048 },
+              "format": {
+                "type": "string",
+                "enum": ["auto", "full", "popup", "square", "rectangle", "banner", "skyscraper", "native", "video", "smartlink"]
+              },
+              "size": { "type": "string", "maxLength": 40 }
+            },
+            "required": ["label", "url"]
+          }
+        },
+        "activeIndex": { "type": "integer" },
+        "cycleCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "paused"] },
+        "isPublic": { "type": "boolean" },
+        "priority": { "type": "integer" },
+        "createdAt": { "type": "integer" },
+        "updatedAt": { "type": "integer" }
+      },
+      "required": [
+        "ownerId",
+        "paragraph",
+        "category",
+        "links",
+        "activeIndex",
+        "cycleCount",
+        "status",
+        "isPublic",
+        "priority",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SiteSettings": {
+      "title": "Global Site Settings",
+      "description": "Global rotation settings and open-access metadata for the ads platform.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "siteName": { "type": "string", "maxLength": 60 },
+        "rotationMode": { "type": "string", "enum": ["sequential", "auto-cycle"] },
+        "autoCycleSeconds": { "type": "integer" },
+        "globalPointer": { "type": "integer" },
+        "botsAllowed": { "type": "boolean" },
+        "updatedAt": { "type": "integer" }
+      },
+      "required": [
+        "ownerId",
+        "siteName",
+        "rotationMode",
+        "autoCycleSeconds",
+        "globalPointer",
+        "botsAllowed",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/ads/{adId}": {
+      "schema": "AdItem",
+      "description": "Publicly readable (when active and isPublic) ad stack items managed exclusively by the verified admin account."
+    },
+    "/siteSettings/{settingId}": {
+      "schema": "SiteSettings",
+      "description": "Global rotation and bot policy settings document (settingId='global')."
+    }
+  }
+}
