@@ -87,7 +87,7 @@ export function normalizeSettings(raw = {}) {
     maxAdsPerPage: clampInt(s.maxAdsPerPage, 1, 300, DEFAULT_SETTINGS.maxAdsPerPage),
     cardDensity: s.cardDensity === 'compact' ? 'compact' : 'comfortable',
 
-    showHeroOnTop: pickBool(s.showHeroOnTop, DEFAULT_SETTINGS.showHeroOnTop),
+    showHeroOnTop: false,
     showStreamSection: pickBool(s.showStreamSection, DEFAULT_SETTINGS.showStreamSection),
     showParagraphAds: pickBool(s.showParagraphAds, DEFAULT_SETTINGS.showParagraphAds),
     showEmptyPlaceholders: pickBool(s.showEmptyPlaceholders, DEFAULT_SETTINGS.showEmptyPlaceholders),

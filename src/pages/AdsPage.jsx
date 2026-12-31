@@ -170,7 +170,7 @@ export function AdsPage({
   };
 
   const heroSection = (
-    <section className={`hero ${cfg.showHeroOnTop ? 'hero-top' : 'hero-bottom'}`}>
+    <section className="hero hero-bottom">
       <div className="container hero-grid">
         <div>
           {cfg.heroEyebrow ? <div className="hero-eyebrow">{cfg.heroEyebrow}</div> : null}
@@ -238,7 +238,7 @@ export function AdsPage({
   );
 
   const streamSection = cfg.showStreamSection !== false ? (
-    <section className={`section ${!cfg.showHeroOnTop ? 'stream-first-section' : ''}`} id="infinite-ad-stream">
+    <section className="section stream-first-section" id="infinite-ad-stream">
       <div className="container">
         {cfg.activeNotice ? (
           <div className="alert alert-success" role="status" style={{ marginBottom: '12px' }}>
@@ -619,17 +619,7 @@ export function AdsPage({
     </section>
   );
 
-  // Default: Ads FIRST, paragraphs second, Hero + Stats shifted DOWN to the bottom!
-  if (cfg.showHeroOnTop) {
-    return (
-      <>
-        {heroSection}
-        {introParagraphsSection}
-        {streamSection}
-      </>
-    );
-  }
-
+  // Permanently: Ads FIRST, paragraphs second, Hero + Stats locked at the bottom!
   return (
     <>
       {streamSection}

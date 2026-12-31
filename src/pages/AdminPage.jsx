@@ -120,7 +120,7 @@ function buildSettingsPayload(settings, ownerId) {
     paragraphFrequency: s.paragraphFrequency,
     maxAdsPerPage: s.maxAdsPerPage,
     cardDensity: s.cardDensity,
-    showHeroOnTop: s.showHeroOnTop,
+    showHeroOnTop: false,
     showStreamSection: s.showStreamSection,
     showParagraphAds: s.showParagraphAds,
     showEmptyPlaceholders: s.showEmptyPlaceholders,
@@ -833,8 +833,8 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
             <div className="stat-label">Initial Slots / Scroll Step</div>
           </div>
           <div className="card" style={{ padding: '14px' }}>
-            <div className="stat-value">{settings.showHeroOnTop ? 'Hero Top' : 'Ads First'}</div>
-            <div className="stat-label">Home Page Layout</div>
+            <div className="stat-value">Ads First</div>
+            <div className="stat-label">Home Layout (Hero Locked Bottom)</div>
           </div>
         </div>
 
@@ -1184,11 +1184,11 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
 
             <div className="admin-section-card">
               <h3>What Shows &amp; Where (Visibility &amp; Order)</h3>
-              <p className="admin-section-desc">Keep "Show Hero on Top" unchecked so Ads show FIRST and Hero stays shifted down at the bottom.</p>
+              <p className="admin-section-desc">Ads always render FIRST at the top, and the Hero + Live Stack Metrics section is permanently locked at the bottom.</p>
               <div className="toggle-grid">
-                <label className="toggle-row">
-                  <input type="checkbox" checked={Boolean(settings.showHeroOnTop)} onChange={(e) => updateSetting('showHeroOnTop', e.target.checked)} />
-                  <div><strong>Show Hero on Top</strong><span>Off (default) = Ads FIRST, Hero shifted down to bottom.</span></div>
+                <label className="toggle-row" style={{ opacity: 0.78, cursor: 'not-allowed' }}>
+                  <input type="checkbox" checked={false} disabled readOnly />
+                  <div><strong>Hero Locked at Bottom</strong><span>Permanent: Ads show first; Hero &amp; stats stay down side.</span></div>
                 </label>
                 <label className="toggle-row">
                   <input type="checkbox" checked={Boolean(settings.showStreamSection)} onChange={(e) => updateSetting('showStreamSection', e.target.checked)} />
