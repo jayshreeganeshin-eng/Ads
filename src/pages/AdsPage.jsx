@@ -10,11 +10,10 @@ import {
   ChevronRight,
   ArrowUp,
   ArrowRight,
-  MousePointerClick,
-  Search,
-  ArrowUpRight
+  Search
 } from 'lucide-react';
 import { AdSlot } from '../components/AdSlot';
+import { AdEmbed, formatDisplayDomain } from '../components/AdEmbed';
 import {
   DEMO_PREVIEW_ADS,
   FORMAT_META,
@@ -426,66 +425,75 @@ export function AdsPage({
 
               const fmt = resolveFormat(activeLink);
               const meta = FORMAT_META[fmt.format] || FORMAT_META.smartlink;
-              const ctaLabel = activeLink?.label || cfg.ctaDefaultLabel || 'Open Offer';
+              const rawCopy = (item.paragraph || '').trim();
+              const hasCustomCopy = rawCopy && rawCopy.toLowerCase() !== 'sponsored paragraph placement';
+              const domain = activeLink ? formatDisplayDomain(activeLink.url) : '';
 
               return (
                 <article
                   key={`card-${item.slotNumber}`}
-                  className={`ad-slot ad-slot-live ad-slot-format-${fmt.format} ${wholeClickable ? 'ad-slot-clickable' : ''} ${dense ? 'ad-slot-dense' : ''}`}
+                  className={`ad-slot ad-slot-live ad-slot-content-card ad-slot-format-${fmt.format} ${dense ? 'ad-slot-dense' : ''}`}
                 >
-                  {showBadges ? (
-                    <div className="ad-slot-meta">
-                      <span className="slot-tag">
-                        {useDemo && liveAds.length === 0 ? `Preview #${item.slotNumber}` : `Slot #${item.slotNumber}`} · Stack {item.stackIndex}
-                      </span>
-                      <span className="format-badge">
-                        {meta.label}{fmt.size ? ` · ${fmt.size}` : ''}
-                      </span>
-                      <span className="slot-hint mono" style={{ marginLeft: 'auto' }}>
-                        {item.category} · {rotatedIdx + 1}/{allAdLinks.length}
-                      </span>
+                  {showBadges || hasCustomCopy ? (
+                    <div className="ad-slot-content-head">
+                      {showBadges ? (
+                        <div className="ad-slot-meta" style={{ marginBottom: hasCustomCopy ? '6px' : 0 }}>
+                          <span className="slot-tag">
+                            {useDemo && liveAds.length === 0 ? `Preview #${item.slotNumber}` : `Slot #${item.slotNumber}`} · Stack {item.stackIndex}
+                          </span>
+                          <span className="format-badge">
+                            {meta.label}{fmt.size ? ` · ${fmt.size}` : ''}
+                          </span>
+                          <span className="slot-hint mono" style={{ marginLeft: 'auto' }}>
+                            {item.category} · {rotatedIdx + 1}/{allAdLinks.length}
+                          </span>
+                        </div>
+                      ) : null}
+
+                      {hasCustomCopy ? (
+                        <p className="ad-slot-copy" style={{ marginBottom: 0 }}>
+                          {dense && rawCopy.length > 140 ? `${rawCopy.slice(0, 137)}…` : rawCopy}
+                        </p>
+                      ) : null}
                     </div>
                   ) : null}
 
-                  {item.title ? <div className="ad-slot-title">{item.title}</div> : null}
-                  <p className="ad-slot-copy">
-                    {dense && item.paragraph.length > 150 ? `${item.paragraph.slice(0, 147)}…` : item.paragraph}
-                  </p>
+                  <AdEmbed
+                    link={activeLink}
+                    title={item.title}
+                    paragraph={hasCustomCopy ? '' : rawCopy}
+                    format={fmt.format}
+                    eager={item.slotNumber <= 2}
+                    compact={dense}
+                    isDemo={useDemo && liveAds.length === 0}
+                    openInNewTab={openNewTab}
+                  />
 
-                  <div className={`ad-slot-footer ${fullWidthCta ? 'ad-slot-footer-stack' : ''}`}>
+                  <div className="ad-slot-content-foot">
                     <a
-                      className={`btn btn-primary ad-cta-btn ${wholeClickable ? 'ad-card-stretched-link' : ''} ${fullWidthCta ? 'btn-block' : 'btn-sm'}`}
                       href={activeLink.url}
                       target={openNewTab ? '_blank' : undefined}
                       rel={openNewTab ? 'sponsored noopener noreferrer' : 'sponsored'}
+                      className="ad-inline-domain-link mono"
                       onClick={() => handleCardLinkClick(item.slotNumber)}
                     >
-                      <span>{ctaLabel}</span>
-                      {openNewTab ? <ExternalLink size={15} aria-hidden="true" /> : <ArrowUpRight size={15} aria-hidden="true" />}
+                      <span>{domain}</span>
+                      <ExternalLink size={12} aria-hidden="true" />
                     </a>
-
-                    <div className="ad-slot-actions-row">
-                      {cfg.clickHintText && wholeClickable ? (
-                        <span className="slot-hint ad-click-hint">
-                          <MousePointerClick size={12} aria-hidden="true" />
-                          {cfg.clickHintText}
-                        </span>
-                      ) : <span />}
-                      {allAdLinks.length > 1 ? (
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm ad-slot-next-btn"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setCardOffsets((prev) => ({ ...prev, [item.slotNumber]: (prev[item.slotNumber] || 0) + 1 }));
-                          }}
-                          aria-label={`Next link in slot ${item.slotNumber}`}
-                        >
-                          <RefreshCw size={12} aria-hidden="true" />
-                          Next
-                        </button>
-                      ) : null}
-                    </div>
+                    {allAdLinks.length > 1 ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm ad-slot-next-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCardOffsets((prev) => ({ ...prev, [item.slotNumber]: (prev[item.slotNumber] || 0) + 1 }));
+                        }}
+                        aria-label={`Next link in slot ${item.slotNumber}`}
+                      >
+                        <RefreshCw size={12} aria-hidden="true" />
+                        Next
+                      </button>
+                    ) : null}
                   </div>
                 </article>
               );
@@ -499,9 +507,8 @@ export function AdsPage({
                   <th>Slot</th>
                   <th>Stack</th>
                   <th>Format</th>
-                  <th>Title / Category</th>
-                  <th>Paragraph Copy</th>
-                  <th>Action</th>
+                  <th>Ad Content</th>
+                  <th>Source</th>
                 </tr>
               </thead>
               <tbody>
@@ -513,7 +520,6 @@ export function AdsPage({
                         <td className="mono">#{item.slotNumber}</td>
                         <td className="mono">{item.stackIndex}/3</td>
                         <td><span className="slot-tag slot-tag-neutral">Open</span></td>
-                        <td>—</td>
                         <td className="slot-hint">Ready for live cyclic campaign</td>
                         <td>—</td>
                       </tr>
@@ -521,34 +527,33 @@ export function AdsPage({
                   }
                   const fmt = resolveFormat(item.link);
                   const meta = FORMAT_META[fmt.format] || FORMAT_META.smartlink;
-                  const ctaLabel = item.link?.label || cfg.ctaDefaultLabel || 'Open Offer';
+                  const domain = formatDisplayDomain(item.link.url);
                   return (
-                    <tr
-                      key={`row-${item.slotNumber}`}
-                      className={wholeClickable ? 'clickable' : ''}
-                      onClick={() => {
-                        if (!wholeClickable) return;
-                        window.open(item.link.url, openNewTab ? '_blank' : '_self', openNewTab ? 'noopener,noreferrer' : undefined);
-                        handleCardLinkClick(item.slotNumber);
-                      }}
-                    >
+                    <tr key={`row-${item.slotNumber}`}>
                       <td className="mono">#{item.slotNumber}</td>
                       <td className="mono">{item.stackIndex}/3</td>
                       <td><span className="format-badge">{meta.label}</span></td>
-                      <td>
-                        <strong>{item.title || 'Ad Item'}</strong>
-                        <div className="slot-hint">{item.category}</div>
+                      <td style={{ minWidth: '240px', padding: '6px' }}>
+                        <AdEmbed
+                          link={item.link}
+                          title={item.title}
+                          paragraph={item.paragraph}
+                          format={fmt.format}
+                          eager={item.slotNumber <= 2}
+                          compact
+                          isDemo={useDemo && liveAds.length === 0}
+                          openInNewTab={openNewTab}
+                        />
                       </td>
-                      <td>{item.paragraph.slice(0, 120)}{item.paragraph.length > 120 ? '…' : ''}</td>
-                      <td onClick={(e) => e.stopPropagation()}>
+                      <td>
                         <a
                           href={item.link.url}
                           target={openNewTab ? '_blank' : undefined}
                           rel={openNewTab ? 'sponsored noopener noreferrer' : 'sponsored'}
-                          className="btn btn-primary btn-sm"
+                          className="ad-inline-domain-link mono"
                           onClick={() => handleCardLinkClick(item.slotNumber)}
                         >
-                          {ctaLabel}
+                          {domain}
                           <ExternalLink size={12} aria-hidden="true" />
                         </a>
                       </td>

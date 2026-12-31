@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { ExternalLink, RefreshCw, ArrowUpRight, MousePointerClick } from 'lucide-react';
+import { ExternalLink, RefreshCw } from 'lucide-react';
 import { FORMAT_META, resolveFormat } from '../utils/adFormats';
 import { DEFAULT_SETTINGS } from '../../shared/siteConfig.js';
+import { AdEmbed, formatDisplayDomain } from './AdEmbed';
 
 export function AdSlot({
   slotNumber = 1,
@@ -16,9 +17,7 @@ export function AdSlot({
 
   const cfg = { ...DEFAULT_SETTINGS, ...(settings || {}) };
   const showBadges = cfg.showAdBadges !== false;
-  const wholeClickable = cfg.wholeCardClickable !== false;
   const openNewTab = cfg.openInNewTab !== false;
-  const fullWidthCta = cfg.showCtaFullWidth !== false;
   const autoAdvance = cfg.autoAdvanceOnClick !== false;
   const dense = cfg.cardDensity === 'compact' || compact;
 
@@ -56,7 +55,9 @@ export function AdSlot({
   const meta = FORMAT_META[resolved.format] || FORMAT_META.smartlink;
   const stackPos = (adIndex % 3) + 1;
   const isInternalPreview = isDemo || ad?.isDemo;
-  const ctaLabel = link?.label || cfg.ctaDefaultLabel || 'Open Offer';
+  const rawCopy = (ad.paragraph || '').trim();
+  const hasCustomCopy = rawCopy && rawCopy.toLowerCase() !== 'sponsored paragraph placement';
+  const domain = link ? formatDisplayDomain(link.url) : '';
 
   const handleLinkClick = () => {
     if (autoAdvance) {
@@ -66,67 +67,76 @@ export function AdSlot({
 
   return (
     <aside
-      className={`ad-slot ad-slot-live ad-slot-format-${resolved.format} ${wholeClickable ? 'ad-slot-clickable' : ''} ${dense ? 'ad-slot-dense' : ''}`}
+      className={`ad-slot ad-slot-live ad-slot-content-card ad-slot-format-${resolved.format} ${dense ? 'ad-slot-dense' : ''}`}
       aria-label={`Sponsored ad slot ${slotNumber}`}
     >
-      {showBadges ? (
-        <div className="ad-slot-meta">
-          <span className="slot-tag">
-            {isInternalPreview ? `Preview #${slotNumber}` : `Ad Slot #${slotNumber}`} · Stack {stackPos}
-          </span>
-          <span className="format-badge">
-            {meta.label}
-            {resolved.size ? ` · ${resolved.size}` : ''}
-          </span>
-          {ad.category ? <span className="slot-hint">{ad.category}</span> : null}
-          {links.length > 1 ? (
-            <span className="slot-hint mono" style={{ marginLeft: 'auto' }}>
-              {linkIndex + 1}/{links.length}
-            </span>
+      {showBadges || hasCustomCopy ? (
+        <div className="ad-slot-content-head">
+          {showBadges ? (
+            <div className="ad-slot-meta" style={{ marginBottom: hasCustomCopy ? '6px' : 0 }}>
+              <span className="slot-tag">
+                {isInternalPreview ? `Preview #${slotNumber}` : `Ad Slot #${slotNumber}`} · Stack {stackPos}
+              </span>
+              <span className="format-badge">
+                {meta.label}
+                {resolved.size ? ` · ${resolved.size}` : ''}
+              </span>
+              {ad.category ? <span className="slot-hint">{ad.category}</span> : null}
+              {links.length > 1 ? (
+                <span className="slot-hint mono" style={{ marginLeft: 'auto' }}>
+                  {linkIndex + 1}/{links.length}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+
+          {hasCustomCopy ? (
+            <p className="ad-slot-copy" style={{ marginBottom: 0 }}>
+              {dense && rawCopy.length > 160 ? `${rawCopy.slice(0, 157)}…` : rawCopy}
+            </p>
           ) : null}
         </div>
       ) : null}
 
-      {ad.title ? <div className="ad-slot-title">{ad.title}</div> : null}
-      <p className="ad-slot-copy">
-        {dense && ad.paragraph.length > 190 ? `${ad.paragraph.slice(0, 187)}…` : ad.paragraph}
-      </p>
+      {link ? (
+        <AdEmbed
+          link={link}
+          title={ad.title}
+          paragraph={hasCustomCopy ? '' : rawCopy}
+          format={resolved.format}
+          eager={slotNumber <= 2}
+          compact={dense}
+          isDemo={isInternalPreview}
+          openInNewTab={openNewTab}
+        />
+      ) : null}
 
-      <div className={`ad-slot-footer ${fullWidthCta ? 'ad-slot-footer-stack' : ''}`}>
+      <div className="ad-slot-content-foot">
         {link ? (
           <a
-            className={`btn btn-primary ad-cta-btn ${wholeClickable ? 'ad-card-stretched-link' : ''} ${fullWidthCta ? 'btn-block' : 'btn-sm'}`}
             href={link.url}
             target={openNewTab ? '_blank' : undefined}
             rel={openNewTab ? 'sponsored noopener noreferrer' : 'sponsored'}
+            className="ad-inline-domain-link mono"
             onClick={handleLinkClick}
           >
-            <span>{ctaLabel}</span>
-            {openNewTab ? <ExternalLink size={15} aria-hidden="true" /> : <ArrowUpRight size={15} aria-hidden="true" />}
+            <span>{domain}</span>
+            <ExternalLink size={12} aria-hidden="true" />
           </a>
-        ) : null}
+        ) : <span />}
 
-        <div className="ad-slot-actions-row">
-          {cfg.clickHintText && wholeClickable ? (
-            <span className="slot-hint ad-click-hint">
-              <MousePointerClick size={12} aria-hidden="true" />
-              {cfg.clickHintText}
-            </span>
-          ) : <span />}
-
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm ad-slot-next-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              setLocalOffset((prev) => prev + 1);
-            }}
-            aria-label={`Rotate ad slot ${slotNumber}`}
-          >
-            <RefreshCw size={13} aria-hidden="true" />
-            Next
-          </button>
-        </div>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm ad-slot-next-btn"
+          onClick={(e) => {
+            e.stopPropagation();
+            setLocalOffset((prev) => prev + 1);
+          }}
+          aria-label={`Rotate ad slot ${slotNumber}`}
+        >
+          <RefreshCw size={12} aria-hidden="true" />
+          Next
+        </button>
       </div>
     </aside>
   );
