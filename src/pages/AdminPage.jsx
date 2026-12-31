@@ -38,8 +38,10 @@ import {
   ADMIN_EMAIL,
   OperationType,
   auth,
+  authPersistenceReady,
   db,
   googleProvider,
+  googleSwitchAccountProvider,
   handleFirestoreError
 } from '../firebase';
 import { FORMAT_META, VALID_FORMATS, detectAdFormat, parseSmartPaste, resolveFormat } from '../utils/adFormats';
@@ -294,7 +296,7 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
     });
   }, [ads, listSearch, listStatus, listCategory]);
 
-  const handleSignIn = async () => {
+  const handleSignIn = async (switchAccount = false) => {
     setAuthError('');
     const standalone = new URL(window.location.href);
     if (standalone.hostname === '127.0.0.1') {
@@ -303,7 +305,8 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
       return;
     }
     try {
-      await signInWithPopup(auth, googleProvider);
+      await authPersistenceReady;
+      await signInWithPopup(auth, switchAccount ? googleSwitchAccountProvider : googleProvider);
     } catch (err) {
       const code = err?.code || '';
       if (
@@ -738,9 +741,11 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
               bulk-import, or configure every site setting (counts, layout order, rotation,
               clickability, and copy).
             </p>
-            <div className="alert" style={{ fontSize: '0.84rem' }}>
-              <strong>Sign-in method:</strong> Google Sign-In only (no separate ID/password is
-              stored in code for security). Use your owner Google account.
+            <div className="alert alert-success" style={{ fontSize: '0.84rem' }}>
+              <strong>Stay signed in automatically:</strong> Sign in <strong>once</strong> on this
+              browser with your owner Google account and you stay logged in across reloads, tab
+              closes, and restarts until you click <strong>Sign Out</strong>. (Avoid Incognito mode
+              so your session stays saved.)
             </div>
             {user && !isAdmin ? (
               <div className="alert alert-error">
@@ -750,8 +755,12 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
             ) : null}
             {authError ? <div className="alert alert-error">{authError}</div> : null}
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-              <button type="button" className="btn btn-primary" onClick={handleSignIn}>
-                Sign in with Google
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => handleSignIn(Boolean(user && !isAdmin))}
+              >
+                {user && !isAdmin ? 'Switch Google Account' : 'Sign in with Google'}
               </button>
               <a
                 href="/"
