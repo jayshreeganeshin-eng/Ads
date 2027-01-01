@@ -7,7 +7,7 @@ author: "ads Research Desk"
 tags: ["AI Slop", "Programmatic", "EU AI Act", "NewsGuard", "Jan 2027"]
 readMinutes: 3
 canonical: "https://adsweb.cloud.run/blog/ai-slop-digital-advertising-2027"
-syndicationTarget: "adsweb.blogpost.com"
+syndicationTarget: "webadsites.blogspot.com"
 excerpt: "What TAG, ANA, Fiducia, NewsGuard, DoubleVerify, and 2026 disclosure laws actually proved about AI slop, MFA clones, viewability illusions, and brand waste."
 ---
 

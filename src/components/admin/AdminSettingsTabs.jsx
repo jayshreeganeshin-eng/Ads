@@ -398,7 +398,7 @@ export function AdminBehaviorTab({
               <label htmlFor="c-blog-domain">Blog Syndication / Blogger Target Domain</label>
               <ModifiedPill show={isMod('blogSyndicationDomain')} />
             </div>
-            <input id="c-blog-domain" className="input mono" maxLength={120} value={settings.blogSyndicationDomain || ''} onChange={(e) => updateSetting('blogSyndicationDomain', e.target.value)} placeholder="adsweb.blogpost.com" />
+            <input id="c-blog-domain" className="input mono" maxLength={120} value={settings.blogSyndicationDomain || ''} onChange={(e) => updateSetting('blogSyndicationDomain', e.target.value)} placeholder="webadsites.blogspot.com" />
           </div>
         </div>
       </div>

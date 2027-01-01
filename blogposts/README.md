@@ -1,4 +1,4 @@
-# Blogposts Package (adsweb.blogpost.com)
+# Blogposts Package (webadsites.blogspot.com)
 
 Generated directly from [shared/blogData.js](../shared/blogData.js) using `node scripts/export-blogposts.mjs`.
 
@@ -9,11 +9,11 @@ Generated directly from [shared/blogData.js](../shared/blogData.js) using `node 
 - JSON API: `https://adsweb.cloud.run/api/public/blog.json`
 - Live Blogger Atom XML export: `https://adsweb.cloud.run/api/public/blogger-export.xml?download=1`
 
-## Import Into Blogger / Blogspot (`adsweb.blogspot.com` or Custom Domain `adsweb.blogpost.com`)
+## Import Into Blogger / Blogspot (`https://webadsites.blogspot.com/`)
 1. Download or use `blogposts/adsweb-blogger-export.xml`.
-2. In Blogger Dashboard → **Settings** → **Manage blog** → **Import content**, upload `adsweb-blogger-export.xml`.
+2. In Blogger Dashboard (**Settings → Manage blog → Import content** — direct link for Ad's: `https://www.blogger.com/blog/settings/2646226814801876394`), upload `adsweb-blogger-export.xml`.
 3. Or open any `*-blogger.html` file below and paste its contents directly into Blogger's **HTML View** editor.
-4. To use a custom domain (such as `adsweb.blogpost.com`), configure CNAME/DNS in your domain registrar and Blogger **Settings → Publishing → Custom domain**.
+4. Optionally link a custom domain later in Blogger **Settings → Publishing → Custom domain**.
 
 ## Included Posts (5)
 1. **AI Slop in Digital Advertising: Verified 2026–2027 Data, Investigations & Rules** (`ai-slop-digital-advertising-2027`, 3 min read) — [Markdown](ai-slop-digital-advertising-2027.md) · [Blogger HTML](ai-slop-digital-advertising-2027-blogger.html)

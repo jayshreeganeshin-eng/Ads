@@ -256,12 +256,12 @@ test('blogData built-ins, validation, merging, parsing, XSS escaping, and XML ex
     excerpt: 'Safe "quote" & <img src=x onerror=alert(1)>',
     content: '## Safe <b>H2</b>\n\nBody <script>evil()</script> **bold** `tag`'
   };
-  const bloggerHtml = renderBlogPostBloggerHtml(xssPost, { siteOrigin: 'https://adsweb.cloud.run', syndicationDomain: 'adsweb.blogpost.com' });
+  const bloggerHtml = renderBlogPostBloggerHtml(xssPost, { siteOrigin: 'https://adsweb.cloud.run', syndicationDomain: 'webadsites.blogspot.com' });
   assert.equal(bloggerHtml.includes('<script>'), false);
   assert.equal(bloggerHtml.includes('&lt;script&gt;'), true);
   assert.equal(bloggerHtml.includes('<strong>bold</strong>'), true);
 
-  const atomXml = buildBloggerAtomXml([xssPost], { siteOrigin: 'https://adsweb.cloud.run', syndicationDomain: 'adsweb.blogpost.com' });
+  const atomXml = buildBloggerAtomXml([xssPost], { siteOrigin: 'https://adsweb.cloud.run', syndicationDomain: 'webadsites.blogspot.com' });
   assert.match(atomXml, /<feed xmlns="http:\/\/www\.w3\.org\/2005\/Atom">/);
   assert.match(atomXml, /blogger\/2008\/kind#post/);
   assert.equal(atomXml.includes('<script>'), false);
@@ -390,7 +390,7 @@ test('Express server endpoints, gzip compression, security headers, weak ETag, a
     assert.equal(blogFeedRes.headers.get('access-control-allow-origin'), '*');
     const blogFeed = await blogFeedRes.json();
     assert.equal(blogFeed.totalPublished, 5);
-    assert.equal(blogFeed.syndicationDomain, 'adsweb.blogpost.com');
+    assert.equal(blogFeed.syndicationDomain, 'webadsites.blogspot.com');
     assert.equal(blogFeed.posts.length, 5);
 
     const blogFilteredRes = await fetch(`${base}/api/public/blog.json?category=Beginner+Guides&limit=1&offset=0`);

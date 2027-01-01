@@ -80,6 +80,9 @@ export function BlogPage({
   const showAds = cfg.showBlogAds !== false && cfg.showParagraphAds !== false;
   const freq = Math.max(1, Number(cfg.paragraphFrequency) || 1);
   const syndicationDomain = cfg.blogSyndicationDomain || BLOG_METADATA.brandName;
+  const syndicationHref = /^https?:\/\//i.test(syndicationDomain.trim())
+    ? syndicationDomain.trim()
+    : `https://${syndicationDomain.trim().replace(/^\/+|\/+$/g, '')}/`;
 
   const [posts, setPosts] = useState(() => mergeBlogPosts([], BUILTIN_BLOG_POSTS));
   const [categoryFilter, setCategoryFilter] = useState('All');
@@ -385,8 +388,12 @@ export function BlogPage({
                   Blogger / Blogspot Ready
                 </div>
                 <p style={{ fontSize: '0.84rem', marginBottom: '10px' }}>
-                  Target: <code>{syndicationDomain}</code>. Copy the inline-styled HTML snippet and
-                  paste it into Blogger HTML view, or download the full Atom XML import.
+                  Live mirror:{' '}
+                  <a href={syndicationHref} target="_blank" rel="noopener noreferrer">
+                    <code>{syndicationDomain}</code>
+                  </a>
+                  . Copy the inline-styled HTML snippet and paste it into Blogger HTML view, or
+                  download the full Atom XML import.
                 </p>
                 <a
                   href="/api/public/blogger-export.xml?download=1"
@@ -461,9 +468,12 @@ export function BlogPage({
           <div className="editorial-flow" style={{ marginTop: '12px' }}>
             <div className="editorial-pair">
               <p className="hero-lead" style={{ margin: 0 }}>
-                In-depth articles prepared for <strong>{syndicationDomain}</strong>, RSS readers,
-                and Blogger/Blogspot import—paired with cyclic <code>1 → 2 → 3 → 1</code> ad slots
-                between paragraphs and zero-auth JSON/XML feeds for bots and AI agents.
+                In-depth articles prepared for{' '}
+                <a href={syndicationHref} target="_blank" rel="noopener noreferrer">
+                  <strong>{syndicationDomain}</strong>
+                </a>
+                , RSS readers, and Blogger/Blogspot import—paired with cyclic <code>1 → 2 → 3 → 1</code>{' '}
+                ad slots between paragraphs and zero-auth JSON/XML feeds for bots and AI agents.
               </p>
               {maybeRenderSlot(true)}
             </div>
@@ -473,6 +483,10 @@ export function BlogPage({
             <a href="/api/public/blogger-export.xml?download=1" className="btn btn-primary btn-sm">
               <Download size={14} aria-hidden="true" />
               Download Blogger XML Export
+            </a>
+            <a href={syndicationHref} target="_blank" rel="noopener noreferrer" className="btn btn-sm">
+              <Globe size={14} aria-hidden="true" />
+              Open {syndicationDomain}
             </a>
             <a href="/rss.xml" target="_blank" rel="noopener noreferrer" className="btn btn-sm">
               <Rss size={14} aria-hidden="true" />
@@ -720,16 +734,18 @@ export function BlogPage({
 
           <div className="card alert-info blog-domain-note" style={{ marginTop: '22px' }}>
             <div className="section-kicker" style={{ marginBottom: '4px' }}>
-              Publishing to {syndicationDomain} / Blogger (Blogspot)
+              Publishing to {syndicationDomain} (Blogger / Blogspot)
             </div>
             <p style={{ margin: '0 0 10px', fontSize: '0.9rem' }}>
-              <code>{syndicationDomain}</code> is an external domain not hosted directly on Google Cloud
-              Starter Tier (and <code>adsweb.blogspot.com</code> is Blogger&rsquo;s platform URL). To
-              mirror all {posts.length} articles there in under a minute:
+              Mirror all {posts.length} articles to your live Blogger site{' '}
+              <a href={syndicationHref} target="_blank" rel="noopener noreferrer">
+                <strong>{syndicationDomain}</strong>
+              </a>{' '}
+              in under a minute:
             </p>
             <ol className="blog-setup-steps">
               <li>Click <strong>Download Blogger XML Export</strong> above to save <code>adsweb-blogger-export.xml</code>.</li>
-              <li>Open Blogger → <strong>Settings</strong> → <strong>Manage blog</strong> → <strong>Import content</strong>, and upload the XML file.</li>
+              <li>Open Blogger (<strong>Settings</strong> → <strong>Manage blog</strong> → <strong>Import content</strong>) and upload the XML file.</li>
               <li>Or open any article above and click <strong>Copy Blogger HTML</strong> to paste directly into Blogger&rsquo;s HTML view.</li>
               <li>Manage, edit, draft, or add new posts anytime inside the hidden <strong>Admin Panel → Blog Posts</strong> tab.</li>
             </ol>

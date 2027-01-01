@@ -414,7 +414,17 @@ export function App() {
                 <p style={{ maxWidth: '46ch', fontSize: '0.88rem' }}>
                   Unlimited rotating paragraph ad stacks (<code>{SITE_CONFIG.cyclePattern}</code>) paired with
                   verified 2026–2027 research, Easy-to-Enterprise ad networks, and Blog articles formatted
-                  for <code>{settings.blogSyndicationDomain || SITE_CONFIG.blogSyndicationDomain}</code>.
+                  for{' '}
+                  <a
+                    href={(() => {
+                      const raw = (settings.blogSyndicationDomain || SITE_CONFIG.blogSyndicationDomain).trim();
+                      return /^https?:\/\//i.test(raw) ? raw : `https://${raw.replace(/^\/+|\/+$/g, '')}/`;
+                    })()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {settings.blogSyndicationDomain || SITE_CONFIG.blogSyndicationDomain}
+                  </a>.
                 </p>
               </div>
 

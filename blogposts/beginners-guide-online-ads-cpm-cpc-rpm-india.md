@@ -7,7 +7,7 @@ author: "ads Editorial Team"
 tags: ["CPM", "CPC", "RPM", "India Ads", "Beginner Guide"]
 readMinutes: 2
 canonical: "https://adsweb.cloud.run/blog/beginners-guide-online-ads-cpm-cpc-rpm-india"
-syndicationTarget: "adsweb.blogpost.com"
+syndicationTarget: "webadsites.blogspot.com"
 excerpt: "Zero-jargon breakdown of how advertisers pay, how publishers actually earn their first $100 (₹9,353 INR), and why geography creates a 10×–30× revenue gap."
 ---
 

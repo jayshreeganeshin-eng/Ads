@@ -21,7 +21,7 @@ export const BLOG_BOUNDS = {
 };
 
 export const BLOG_METADATA = {
-  brandName: 'adsweb.blogpost.com',
+  brandName: 'webadsites.blogspot.com',
   fallbackOrigin: 'https://adsweb.cloud.run',
   edition: 'January 2027 Edition',
   lastUpdated: '2027-01-01',

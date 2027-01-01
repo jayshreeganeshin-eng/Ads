@@ -108,7 +108,7 @@
     },
     "BlogPost": {
       "title": "Blog Post Article",
-      "description": "Long-form research or editorial article displayed on /blog and /blog/:slug and exportable to Blogger/Blogspot (adsweb.blogpost.com) and RSS 2.0.",
+      "description": "Long-form research or editorial article displayed on /blog and /blog/:slug and exportable to Blogger/Blogspot (webadsites.blogspot.com) and RSS 2.0.",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "maxLength": 128 },

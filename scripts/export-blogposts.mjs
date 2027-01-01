@@ -60,11 +60,11 @@ Generated directly from [shared/blogData.js](../shared/blogData.js) using \`node
 - JSON API: \`https://adsweb.cloud.run/api/public/blog.json\`
 - Live Blogger Atom XML export: \`https://adsweb.cloud.run/api/public/blogger-export.xml?download=1\`
 
-## Import Into Blogger / Blogspot (\`adsweb.blogspot.com\` or Custom Domain \`${syndicationDomain}\`)
+## Import Into Blogger / Blogspot (\`https://${syndicationDomain}/\`)
 1. Download or use \`blogposts/adsweb-blogger-export.xml\`.
-2. In Blogger Dashboard → **Settings** → **Manage blog** → **Import content**, upload \`adsweb-blogger-export.xml\`.
+2. In Blogger Dashboard (**Settings → Manage blog → Import content** — direct link for Ad's: \`https://www.blogger.com/blog/settings/2646226814801876394\`), upload \`adsweb-blogger-export.xml\`.
 3. Or open any \`*-blogger.html\` file below and paste its contents directly into Blogger's **HTML View** editor.
-4. To use a custom domain (such as \`${syndicationDomain}\`), configure CNAME/DNS in your domain registrar and Blogger **Settings → Publishing → Custom domain**.
+4. Optionally link a custom domain later in Blogger **Settings → Publishing → Custom domain**.
 
 ## Included Posts (${posts.length})
 ${posts.map((p, i) => `${i + 1}. **${p.title}** (\`${p.slug}\`, ${p.readMinutes} min read) — [Markdown](${p.slug}.md) · [Blogger HTML](${p.slug}-blogger.html)`).join('\n')}

@@ -7,7 +7,7 @@ author: "ads Research Desk"
 tags: ["Cookies", "Ad Blockers", "Bot Traffic", "Imperva 2026", "AI Search"]
 readMinutes: 2
 canonical: "https://adsweb.cloud.run/blog/cookies-ad-blockers-bot-traffic-2026-myths"
-syndicationTarget: "adsweb.blogpost.com"
+syndicationTarget: "webadsites.blogspot.com"
 excerpt: "Why third-party cookies did not vanish in Chrome, how ad blockers reshape open-web inventory, and why 53% of global web traffic is now automated."
 ---
 

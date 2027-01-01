@@ -7,7 +7,7 @@ author: "ads Engineering"
 tags: ["Ad Stack", "Architecture", "CLS", "Formats", "Open Feeds"]
 readMinutes: 2
 canonical: "https://adsweb.cloud.run/blog/cyclic-paragraph-ad-stacks-auto-format-detection"
-syndicationTarget: "adsweb.blogpost.com"
+syndicationTarget: "webadsites.blogspot.com"
 excerpt: "Inside the architecture of adsweb.cloud.run: deterministic round-robin queues, 9 standardized ad unit detectors, clean inline embeds, gzip feeds, and zero-CLS containers."
 ---
 
