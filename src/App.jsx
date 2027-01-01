@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 
 import { Menu, X } from 'lucide-react';
 import { AdsPage } from './pages/AdsPage';
 import { ResearchesPage } from './pages/ResearchesPage';
+import { CompaniesPage } from './pages/CompaniesPage';
 import { AboutPage } from './pages/AboutPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { REPORT_METADATA } from './data/researchData';
@@ -14,6 +15,9 @@ function normalizePath(p) {
   if (SITE_CONFIG.researchAliases.includes(clean)) {
     return '/researches';
   }
+  if (SITE_CONFIG.companiesAliases?.includes(clean)) {
+    return '/companies';
+  }
   return clean;
 }
 
@@ -24,8 +28,8 @@ function NotFoundPage({ onNavigate }) {
         <div className="section-kicker">Error 404</div>
         <h1>Page not found</h1>
         <p>
-          The requested page does not exist. Jump back to the unlimited ad stack, read the 2026
-          research report, or learn how the platform works.
+          The requested page does not exist. Jump back to the unlimited ad stack, read the 2026–2027
+          research report, browse Ad's Companies, or learn how the platform works.
         </p>
         <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
           <button type="button" className="btn btn-primary" onClick={() => onNavigate('/')}>
@@ -33,6 +37,9 @@ function NotFoundPage({ onNavigate }) {
           </button>
           <button type="button" className="btn" onClick={() => onNavigate('/researches')}>
             Ad's Research
+          </button>
+          <button type="button" className="btn" onClick={() => onNavigate('/companies')}>
+            Ad's Companies
           </button>
           <button type="button" className="btn" onClick={() => onNavigate('/about')}>
             About
@@ -47,6 +54,10 @@ export function App() {
   const [route, setRoute] = useState(() => normalizePath(window.location.pathname));
   const [menuOpen, setMenuOpen] = useState(false);
   const headerRef = useRef(null);
+  const fetchSeqRef = useRef(0);
+  const abortRef = useRef(null);
+
+  const [snapshotStatus, setSnapshotStatus] = useState('loading');
   const [snapshot, setSnapshot] = useState({
     site: DEFAULT_SETTINGS.siteName,
     rotationMode: DEFAULT_SETTINGS.rotationMode,
@@ -59,12 +70,27 @@ export function App() {
   });
   const [pointerOffset, setPointerOffset] = useState(0);
   const [autoCycleOverride, setAutoCycleOverride] = useState(null);
+  const [tabVisible, setTabVisible] = useState(() =>
+    typeof document === 'undefined' ? true : document.visibilityState === 'visible'
+  );
 
   const loadPublicAds = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     try {
-      const res = await fetch('/api/public/ads.json', { cache: 'no-store' });
-      if (!res.ok) return;
+      const res = await fetch('/api/public/ads.json', {
+        cache: 'no-store',
+        signal: controller.signal
+      });
+      if (!res.ok) {
+        if (seq === fetchSeqRef.current) setSnapshotStatus((prev) => (prev === 'ready' ? 'ready' : 'error'));
+        return;
+      }
       const data = await res.json();
+      if (seq !== fetchSeqRef.current) return;
       const mergedSettings = normalizeSettings({
         ...data.settings,
         siteName: data.settings?.siteName || data.site,
@@ -73,19 +99,24 @@ export function App() {
         globalPointer: data.settings?.globalPointer ?? data.globalPointer
       });
       setSnapshot({ ...data, settings: mergedSettings });
-    } catch {
-      // Keep current state cleanly if offline
+      setSnapshotStatus('ready');
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      if (seq === fetchSeqRef.current) setSnapshotStatus((prev) => (prev === 'ready' ? 'ready' : 'error'));
     }
   }, []);
 
   useEffect(() => {
     loadPublicAds();
+    return () => abortRef.current?.abort();
   }, [loadPublicAds]);
 
-  // Refresh snapshot when returning to the tab so admin edits reflect promptly
+  // Refresh snapshot and toggle tab visibility state so background tabs pause auto-cycling
   useEffect(() => {
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') {
+      const visible = document.visibilityState === 'visible';
+      setTabVisible(visible);
+      if (visible) {
         loadPublicAds();
       }
     };
@@ -94,15 +125,17 @@ export function App() {
   }, [loadPublicAds]);
 
   const settings = snapshot.settings || DEFAULT_SETTINGS;
+  const isAdminRoute = route === '/admin';
   const isAutoCycling =
     autoCycleOverride !== null ? autoCycleOverride : settings.rotationMode === 'auto-cycle';
 
+  // Pause rotation while tab is hidden or on /admin to save CPU/bandwidth
   useEffect(() => {
-    if (!isAutoCycling) return undefined;
+    if (!isAutoCycling || !tabVisible || isAdminRoute) return undefined;
     const ms = Math.max(3, Number(settings.autoCycleSeconds) || 12) * 1000;
     const timer = setInterval(() => setPointerOffset((p) => p + 1), ms);
     return () => clearInterval(timer);
-  }, [isAutoCycling, settings.autoCycleSeconds]);
+  }, [isAutoCycling, tabVisible, isAdminRoute, settings.autoCycleSeconds]);
 
   useEffect(() => {
     const onPop = () => {
@@ -149,19 +182,29 @@ export function App() {
     }
   }, [route, settings.siteName]);
 
-  const navigate = useCallback((path) => {
-    const target = normalizePath(path);
-    if (window.location.pathname !== target) {
-      window.history.pushState({}, '', target);
+  const navigate = useCallback((rawTarget) => {
+    const [rawPath, hashPart] = String(rawTarget || '/').split('#');
+    const target = normalizePath(rawPath || '/');
+    const fullUrl = hashPart ? `${target}#${hashPart}` : target;
+    if (`${window.location.pathname}${window.location.hash}` !== fullUrl) {
+      window.history.pushState({}, '', fullUrl);
     }
     setRoute(target);
     setMenuOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (hashPart) {
+      setTimeout(() => {
+        const el = document.getElementById(hashPart);
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }, []);
 
   const globalPointer = Math.max(0, (settings.globalPointer || 0) + pointerOffset);
-  const isAdminRoute = route === '/admin';
-  const isKnownPublicRoute = route === '/' || route === '/researches' || route === '/about';
+  const isKnownPublicRoute =
+    route === '/' || route === '/researches' || route === '/companies' || route === '/about';
+  const showGlobalNotice = !isAdminRoute && isKnownPublicRoute && route !== '/' && Boolean(settings.activeNotice);
 
   return (
     <div className="app-shell">
@@ -194,7 +237,7 @@ export function App() {
             {menuOpen ? <X size={18} /> : <Menu size={18} />}
           </button>
 
-          {/* Strictly 3 public pages — Admin Panel is hidden */}
+          {/* Strictly 4 public pages — Admin Panel is hidden */}
           <nav
             id="primary-navigation"
             className={`main-nav ${menuOpen ? 'open' : ''}`}
@@ -223,6 +266,17 @@ export function App() {
               Ad's Research
             </a>
             <a
+              href="/companies"
+              className={`nav-link ${route === '/companies' ? 'active' : ''}`}
+              aria-current={route === '/companies' ? 'page' : undefined}
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/companies');
+              }}
+            >
+              Ad's Companies
+            </a>
+            <a
               href="/about"
               className={`nav-link ${route === '/about' ? 'active' : ''}`}
               aria-current={route === '/about' ? 'page' : undefined}
@@ -238,6 +292,12 @@ export function App() {
       </header>
 
       <main id="main-content">
+        {showGlobalNotice ? (
+          <div className="global-notice-strip" role="status">
+            <div className="container">{settings.activeNotice}</div>
+          </div>
+        ) : null}
+
         <ErrorBoundary>
           {isAdminRoute ? (
             <Suspense
@@ -255,11 +315,14 @@ export function App() {
             </Suspense>
           ) : route === '/researches' ? (
             <ResearchesPage snapshot={snapshot} globalPointer={globalPointer} settings={settings} />
+          ) : route === '/companies' ? (
+            <CompaniesPage snapshot={snapshot} globalPointer={globalPointer} settings={settings} onNavigate={navigate} />
           ) : route === '/about' ? (
             <AboutPage snapshot={snapshot} globalPointer={globalPointer} settings={settings} onNavigate={navigate} />
           ) : route === '/' ? (
             <AdsPage
               snapshot={snapshot}
+              snapshotStatus={snapshotStatus}
               settings={settings}
               globalPointer={globalPointer}
               isAutoCycling={isAutoCycling}
@@ -287,8 +350,8 @@ export function App() {
                 </div>
                 <p style={{ maxWidth: '46ch', fontSize: '0.88rem' }}>
                   Unlimited rotating paragraph ad stacks (<code>{SITE_CONFIG.cyclePattern}</code>) paired with
-                  verified 2026 research on how advertising companies work and how AI slop impacts
-                  digital media.
+                  verified 2026–2027 research on how advertising companies work, Easy-to-Enterprise
+                  ad network comparisons, and how AI slop impacts digital media.
                 </p>
               </div>
 
@@ -297,6 +360,7 @@ export function App() {
                 <ul className="footer-links">
                   <li><a href="/" onClick={(e) => { e.preventDefault(); navigate('/'); }}>Ads</a></li>
                   <li><a href="/researches" onClick={(e) => { e.preventDefault(); navigate('/researches'); }}>Ad's Research</a></li>
+                  <li><a href="/companies" onClick={(e) => { e.preventDefault(); navigate('/companies'); }}>Ad's Companies</a></li>
                   <li><a href="/about" onClick={(e) => { e.preventDefault(); navigate('/about'); }}>About</a></li>
                 </ul>
               </div>

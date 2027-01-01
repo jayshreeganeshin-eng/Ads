@@ -1,5 +1,14 @@
 import { normalizeSettings } from '../../../shared/siteConfig.js';
-import { VALID_FORMATS, detectAdFormat, isValidHttpUrl } from '../../utils/adFormats';
+import {
+  FORMAT_META,
+  VALID_FORMATS,
+  compareAds,
+  detectAdFormat,
+  isValidHttpUrl,
+  parseSmartPasteDetailed,
+  resolveFormat,
+  validateHttpUrl
+} from '../../../shared/adFormats.js';
 
 export const EMPTY_LINK = { label: '', url: '', format: 'auto', size: '' };
 
@@ -89,7 +98,7 @@ export function buildSettingsPayload(settings, ownerId) {
     defaultCategory: s.defaultCategory,
     defaultFormat: s.defaultFormat,
     wholeCardClickable: s.wholeCardClickable,
-    openInNewTab: s.openInNewTab,
+    openInNewTab: true,
     showCtaFullWidth: s.showCtaFullWidth,
     autoAdvanceOnClick: s.autoAdvanceOnClick,
     ctaDefaultLabel: s.ctaDefaultLabel,
@@ -100,6 +109,52 @@ export function buildSettingsPayload(settings, ownerId) {
     streamTitle: s.streamTitle,
     activeNotice: s.activeNotice,
     updatedAt: Date.now()
+  };
+}
+
+export function validateLinkRow(link) {
+  if (!link || typeof link !== 'object') {
+    return { valid: false, reason: 'Invalid link entry' };
+  }
+  const urlCheck = validateHttpUrl(link.url);
+  if (!urlCheck.valid) {
+    return { valid: false, reason: urlCheck.reason, suggestion: urlCheck.suggestion || null };
+  }
+  return { valid: true, reason: '', normalizedUrl: urlCheck.normalized || String(link.url).trim() };
+}
+
+export function validateAdDraft({ paragraph = '', links = [] }) {
+  const linkIssues = links.map((l) => validateLinkRow(l));
+  const seenUrls = new Set();
+  const duplicateIndices = new Set();
+
+  linkIssues.forEach((check, idx) => {
+    if (check.valid) {
+      const key = check.normalizedUrl;
+      if (seenUrls.has(key)) duplicateIndices.add(idx);
+      else seenUrls.add(key);
+    }
+  });
+
+  const hasEmptyRowsOnly = links.every((l) => !String(l?.url || '').trim());
+  const nonEmptyInvalidCount = links.reduce((count, l, idx) => {
+    if (String(l?.url || '').trim() && !linkIssues[idx].valid) return count + 1;
+    return count;
+  }, 0);
+
+  const paragraphError = !String(paragraph || '').trim() ? 'Paragraph text is required.' : '';
+  const linksError = hasEmptyRowsOnly
+    ? 'Add at least one valid http:// or https:// link.'
+    : nonEmptyInvalidCount > 0
+      ? `Fix ${nonEmptyInvalidCount} invalid link row(s) before saving so no URLs are silently dropped.`
+      : '';
+
+  return {
+    valid: !paragraphError && !linksError,
+    paragraphError,
+    linksError,
+    linkIssues,
+    duplicateIndices
   };
 }
 
@@ -125,6 +180,111 @@ export function sanitizeLinks(rawLinks, defaultLabel = 'Open Offer') {
     })
     .filter(Boolean)
     .slice(0, 15);
+}
+
+export function parseBulkBlocks(bulkText = '') {
+  const blocks = String(bulkText || '')
+    .split(/\n\s*\n+/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  const validItems = [];
+  let skippedBlocks = 0;
+
+  for (const block of blocks) {
+    const { links: parsedLinks } = parseSmartPasteDetailed(block);
+    if (!parsedLinks.length) {
+      skippedBlocks += 1;
+      continue;
+    }
+
+    // Strip URLs, HTML tags, Markdown link syntax, and "Label | https://..." lines from body copy
+    const cleanCopy =
+      block
+        .split(/\r?\n/)
+        .map((line) => {
+          if (/^\s*[^|]{1,100}\s*\|\s*https?:\/\/\S+\s*$/i.test(line)) return '';
+          return line
+            .replace(/\[([^\]]{1,120})\]\(https?:\/\/[^\s)]+\)/gi, '$1')
+            .replace(/<[^>]+>/g, '')
+            .replace(/https?:\/\/\S+/gi, '')
+            .trim();
+        })
+        .filter(Boolean)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 4000) || 'Sponsored paragraph placement';
+
+    const snippet =
+      cleanCopy !== 'Sponsored paragraph placement'
+        ? cleanCopy.split(/\s+/).slice(0, 5).join(' ').slice(0, 60)
+        : parsedLinks[0].label;
+
+    validItems.push({ snippet, cleanCopy, parsedLinks });
+  }
+
+  return { totalBlocks: blocks.length, validItems, skippedBlocks };
+}
+
+export function computeAdminStats(ads = []) {
+  const activeAds = ads.filter((a) => a.status === 'active').length;
+  const pausedAds = ads.length - activeAds;
+  const totalLinks = ads.reduce((sum, a) => sum + (a.links?.length || 0), 0);
+  const totalCycles = ads.reduce((sum, a) => sum + (Number(a.cycleCount) || 0), 0);
+  const formatCounts = {};
+  const categoryCounts = {};
+  Object.keys(FORMAT_META).forEach((k) => {
+    formatCounts[k] = 0;
+  });
+
+  ads.forEach((a) => {
+    const cat = a.category || 'General';
+    categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
+    (a.links || []).forEach((l) => {
+      const fmt = resolveFormat(l).format;
+      formatCounts[fmt] = (formatCounts[fmt] || 0) + 1;
+    });
+  });
+
+  const avgLinksPerAd = ads.length ? totalLinks / ads.length : 0;
+  const adsWithIssues = ads.filter((a) => !Array.isArray(a.links) || a.links.length === 0 || !String(a.paragraph || '').trim()).length;
+
+  return {
+    activeAds,
+    pausedAds,
+    totalLinks,
+    totalCycles,
+    avgLinksPerAd,
+    adsWithIssues,
+    formatCounts,
+    categoryCounts
+  };
+}
+
+export function buildLiveStackPositionMap(ads = []) {
+  const activeSorted = ads
+    .filter((a) => a.status === 'active' && Array.isArray(a.links) && a.links.length > 0)
+    .slice()
+    .sort(compareAds);
+  const map = new Map();
+  activeSorted.forEach((ad, idx) => {
+    map.set(ad.id, { order: idx + 1, stackSlot: (idx % 3) + 1 });
+  });
+  return map;
+}
+
+export function formatRelativeTime(ts) {
+  const n = Number(ts) || 0;
+  if (!n) return '—';
+  const diffSec = Math.max(0, Math.round((Date.now() - n) / 1000));
+  if (diffSec < 10) return 'just now';
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.round(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.round(diffMin / 60);
+  if (diffHr < 48) return `${diffHr}h ago`;
+  return new Date(n).toLocaleDateString();
 }
 
 export function clampPriority(val) {

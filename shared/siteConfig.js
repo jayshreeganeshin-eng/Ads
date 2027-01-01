@@ -1,3 +1,25 @@
+export const SETTINGS_BOUNDS = {
+  autoCycleSeconds: { min: 3, max: 300 },
+  globalPointer: { min: 0, max: 1000000000 },
+  initialSlots: { min: 3, max: 60 },
+  loadMoreStep: { min: 3, max: 30 },
+  paragraphFrequency: { min: 1, max: 5 },
+  maxAdsPerPage: { min: 1, max: 300 }
+};
+
+export const VALID_FILTER_FORMATS = [
+  'all',
+  'full',
+  'popup',
+  'square',
+  'rectangle',
+  'banner',
+  'skyscraper',
+  'native',
+  'video',
+  'smartlink'
+];
+
 export const DEFAULT_SETTINGS = {
   siteName: 'ads',
   rotationMode: 'auto-cycle',
@@ -12,7 +34,7 @@ export const DEFAULT_SETTINGS = {
   maxAdsPerPage: 300,
   cardDensity: 'comfortable',
 
-  // Layout & visibility (Ads FIRST, Hero shifted down!)
+  // Layout & visibility (Ads FIRST, Hero locked at bottom!)
   showHeroOnTop: false,
   showStreamSection: true,
   showParagraphAds: true,
@@ -37,84 +59,210 @@ export const DEFAULT_SETTINGS = {
   clickHintText: 'Tap anywhere on this card to open',
 
   // Editable copy / notices
-  heroEyebrow: 'Page 1 of 3 · Unlimited Cyclic Ad Stream',
+  heroEyebrow: 'Page 1 of 4 · Unlimited Cyclic Ad Stream',
   heroTitle: 'Rotating ad stacks with automatic format detection.',
   heroSubtitle:
-    'Built on the 1 Paragraph = 1 Ad model. Ads cycle sequentially (1 → 2 → 3 → 1) between every paragraph on all three public pages and stream endlessly above via infinite scroll.',
+    'Built on the 1 Paragraph = 1 Ad model. Ads cycle sequentially (1 → 2 → 3 → 1) between every paragraph on all four public pages and stream endlessly above via infinite scroll.',
   streamTitle: 'Live cyclic ad stream',
   activeNotice: ''
 };
 
+export const LOCKED_SETTINGS = Object.freeze({
+  botsAllowed: true,
+  showHeroOnTop: false,
+  showFiltersBar: false,
+  showAdBadges: false,
+  openInNewTab: true
+});
+
+export const SETTINGS_PRESETS = [
+  {
+    id: 'balanced',
+    label: 'Balanced (Default)',
+    description: '12 initial cards, auto-cycle every 12s, ads on every paragraph.',
+    values: {
+      rotationMode: 'auto-cycle',
+      autoCycleSeconds: 12,
+      initialSlots: 12,
+      loadMoreStep: 6,
+      paragraphFrequency: 1,
+      cardDensity: 'comfortable',
+      defaultViewMode: 'cards',
+      showStreamSection: true,
+      showParagraphAds: true,
+      showResearchAds: true,
+      showAboutAds: true,
+      showAutoLoadScroll: true,
+      showEmptyPlaceholders: true
+    }
+  },
+  {
+    id: 'high-density',
+    label: 'High Density',
+    description: '24 compact cards, faster 8s rotation, loads +12 per scroll.',
+    values: {
+      rotationMode: 'auto-cycle',
+      autoCycleSeconds: 8,
+      initialSlots: 24,
+      loadMoreStep: 12,
+      paragraphFrequency: 1,
+      cardDensity: 'compact',
+      defaultViewMode: 'cards',
+      showStreamSection: true,
+      showParagraphAds: true,
+      showResearchAds: true,
+      showAboutAds: true,
+      showAutoLoadScroll: true
+    }
+  },
+  {
+    id: 'editorial',
+    label: 'Editorial Focus',
+    description: 'Calmer reading rhythm: ads every 2nd paragraph, 20s cycle, comfortable cards.',
+    values: {
+      rotationMode: 'auto-cycle',
+      autoCycleSeconds: 20,
+      initialSlots: 9,
+      loadMoreStep: 6,
+      paragraphFrequency: 2,
+      cardDensity: 'comfortable',
+      defaultViewMode: 'cards',
+      showStreamSection: true,
+      showParagraphAds: true,
+      showResearchAds: true,
+      showAboutAds: true,
+      showAutoLoadScroll: false
+    }
+  },
+  {
+    id: 'table-index',
+    label: 'Compact Table Index',
+    description: 'Scannable links table view with manual rotation and 18 rows loaded.',
+    values: {
+      rotationMode: 'sequential',
+      initialSlots: 18,
+      loadMoreStep: 9,
+      cardDensity: 'compact',
+      defaultViewMode: 'table',
+      showAutoLoadScroll: false,
+      showEmptyPlaceholders: false
+    }
+  }
+];
+
+function clampInt(val, min, max, fallback) {
+  const n = typeof val === 'number' ? Math.trunc(val) : Number.parseInt(String(val ?? ''), 10);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+function pickStr(val, maxLen, fallback) {
+  if (typeof val !== 'string') return fallback;
+  return val.trim().slice(0, maxLen);
+}
+
+function pickBool(val, fallback) {
+  return typeof val === 'boolean' ? val : fallback;
+}
+
 export function normalizeSettings(raw = {}) {
   const s = raw && typeof raw === 'object' ? raw : {};
-  const clampInt = (val, min, max, fallback) => {
-    const n = typeof val === 'number' ? Math.trunc(val) : Number.parseInt(String(val ?? ''), 10);
-    if (!Number.isFinite(n)) return fallback;
-    return Math.min(max, Math.max(min, n));
-  };
-  const pickStr = (val, maxLen, fallback) => {
-    if (typeof val !== 'string') return fallback;
-    return val.trim().slice(0, maxLen);
-  };
-  const pickBool = (val, fallback) => (typeof val === 'boolean' ? val : fallback);
-
-  const validFormats = [
-    'all',
-    'full',
-    'popup',
-    'square',
-    'rectangle',
-    'banner',
-    'skyscraper',
-    'native',
-    'video',
-    'smartlink'
-  ];
-
   const siteName = pickStr(s.siteName, 60, DEFAULT_SETTINGS.siteName) || DEFAULT_SETTINGS.siteName;
   const defaultFormatRaw = pickStr(s.defaultFormat, 20, DEFAULT_SETTINGS.defaultFormat).toLowerCase();
 
   return {
     siteName,
-    rotationMode: s.rotationMode === 'sequential' ? 'sequential' : s.rotationMode === 'auto-cycle' ? 'auto-cycle' : DEFAULT_SETTINGS.rotationMode,
-    autoCycleSeconds: clampInt(s.autoCycleSeconds, 3, 300, DEFAULT_SETTINGS.autoCycleSeconds),
-    globalPointer: clampInt(s.globalPointer, 0, 1000000000, DEFAULT_SETTINGS.globalPointer),
-    botsAllowed: true,
+    rotationMode:
+      s.rotationMode === 'sequential'
+        ? 'sequential'
+        : s.rotationMode === 'auto-cycle'
+          ? 'auto-cycle'
+          : DEFAULT_SETTINGS.rotationMode,
+    autoCycleSeconds: clampInt(
+      s.autoCycleSeconds,
+      SETTINGS_BOUNDS.autoCycleSeconds.min,
+      SETTINGS_BOUNDS.autoCycleSeconds.max,
+      DEFAULT_SETTINGS.autoCycleSeconds
+    ),
+    globalPointer: clampInt(
+      s.globalPointer,
+      SETTINGS_BOUNDS.globalPointer.min,
+      SETTINGS_BOUNDS.globalPointer.max,
+      DEFAULT_SETTINGS.globalPointer
+    ),
+    botsAllowed: LOCKED_SETTINGS.botsAllowed,
 
-    initialSlots: clampInt(s.initialSlots, 3, 60, DEFAULT_SETTINGS.initialSlots),
-    loadMoreStep: clampInt(s.loadMoreStep, 3, 30, DEFAULT_SETTINGS.loadMoreStep),
-    paragraphFrequency: clampInt(s.paragraphFrequency, 1, 5, DEFAULT_SETTINGS.paragraphFrequency),
-    maxAdsPerPage: clampInt(s.maxAdsPerPage, 1, 300, DEFAULT_SETTINGS.maxAdsPerPage),
+    initialSlots: clampInt(
+      s.initialSlots,
+      SETTINGS_BOUNDS.initialSlots.min,
+      SETTINGS_BOUNDS.initialSlots.max,
+      DEFAULT_SETTINGS.initialSlots
+    ),
+    loadMoreStep: clampInt(
+      s.loadMoreStep,
+      SETTINGS_BOUNDS.loadMoreStep.min,
+      SETTINGS_BOUNDS.loadMoreStep.max,
+      DEFAULT_SETTINGS.loadMoreStep
+    ),
+    paragraphFrequency: clampInt(
+      s.paragraphFrequency,
+      SETTINGS_BOUNDS.paragraphFrequency.min,
+      SETTINGS_BOUNDS.paragraphFrequency.max,
+      DEFAULT_SETTINGS.paragraphFrequency
+    ),
+    maxAdsPerPage: clampInt(
+      s.maxAdsPerPage,
+      SETTINGS_BOUNDS.maxAdsPerPage.min,
+      SETTINGS_BOUNDS.maxAdsPerPage.max,
+      DEFAULT_SETTINGS.maxAdsPerPage
+    ),
     cardDensity: s.cardDensity === 'compact' ? 'compact' : 'comfortable',
 
-    showHeroOnTop: false,
+    showHeroOnTop: LOCKED_SETTINGS.showHeroOnTop,
     showStreamSection: pickBool(s.showStreamSection, DEFAULT_SETTINGS.showStreamSection),
     showParagraphAds: pickBool(s.showParagraphAds, DEFAULT_SETTINGS.showParagraphAds),
     showEmptyPlaceholders: pickBool(s.showEmptyPlaceholders, DEFAULT_SETTINGS.showEmptyPlaceholders),
-    showFiltersBar: false,
+    showFiltersBar: LOCKED_SETTINGS.showFiltersBar,
     showAutoLoadScroll: pickBool(s.showAutoLoadScroll, DEFAULT_SETTINGS.showAutoLoadScroll),
     showStatsStrip: pickBool(s.showStatsStrip, DEFAULT_SETTINGS.showStatsStrip),
-    showAdBadges: false,
+    showAdBadges: LOCKED_SETTINGS.showAdBadges,
     showResearchAds: pickBool(s.showResearchAds, DEFAULT_SETTINGS.showResearchAds),
     showAboutAds: pickBool(s.showAboutAds, DEFAULT_SETTINGS.showAboutAds),
     showPreviewButton: pickBool(s.showPreviewButton, DEFAULT_SETTINGS.showPreviewButton),
     defaultViewMode: s.defaultViewMode === 'table' ? 'table' : 'cards',
     defaultCategory: pickStr(s.defaultCategory, 60, DEFAULT_SETTINGS.defaultCategory) || 'All',
-    defaultFormat: validFormats.includes(defaultFormatRaw) ? defaultFormatRaw : 'all',
+    defaultFormat: VALID_FILTER_FORMATS.includes(defaultFormatRaw) ? defaultFormatRaw : 'all',
 
     wholeCardClickable: pickBool(s.wholeCardClickable, DEFAULT_SETTINGS.wholeCardClickable),
-    openInNewTab: true,
+    openInNewTab: LOCKED_SETTINGS.openInNewTab,
     showCtaFullWidth: pickBool(s.showCtaFullWidth, DEFAULT_SETTINGS.showCtaFullWidth),
     autoAdvanceOnClick: pickBool(s.autoAdvanceOnClick, DEFAULT_SETTINGS.autoAdvanceOnClick),
-    ctaDefaultLabel: pickStr(s.ctaDefaultLabel, 40, DEFAULT_SETTINGS.ctaDefaultLabel) || DEFAULT_SETTINGS.ctaDefaultLabel,
-    clickHintText: typeof s.clickHintText === 'string' ? s.clickHintText.trim().slice(0, 80) : DEFAULT_SETTINGS.clickHintText,
+    ctaDefaultLabel:
+      pickStr(s.ctaDefaultLabel, 40, DEFAULT_SETTINGS.ctaDefaultLabel) || DEFAULT_SETTINGS.ctaDefaultLabel,
+    clickHintText:
+      typeof s.clickHintText === 'string'
+        ? s.clickHintText.trim().slice(0, 80)
+        : DEFAULT_SETTINGS.clickHintText,
 
-    heroEyebrow: typeof s.heroEyebrow === 'string' ? s.heroEyebrow.trim().slice(0, 80) : DEFAULT_SETTINGS.heroEyebrow,
-    heroTitle: typeof s.heroTitle === 'string' ? s.heroTitle.trim().slice(0, 120) : DEFAULT_SETTINGS.heroTitle,
-    heroSubtitle: typeof s.heroSubtitle === 'string' ? s.heroSubtitle.trim().slice(0, 400) : DEFAULT_SETTINGS.heroSubtitle,
-    streamTitle: typeof s.streamTitle === 'string' ? s.streamTitle.trim().slice(0, 80) : DEFAULT_SETTINGS.streamTitle,
-    activeNotice: typeof s.activeNotice === 'string' ? s.activeNotice.trim().slice(0, 240) : ''
+    heroEyebrow:
+      typeof s.heroEyebrow === 'string' ? s.heroEyebrow.trim().slice(0, 80) : DEFAULT_SETTINGS.heroEyebrow,
+    heroTitle:
+      typeof s.heroTitle === 'string' ? s.heroTitle.trim().slice(0, 120) : DEFAULT_SETTINGS.heroTitle,
+    heroSubtitle:
+      typeof s.heroSubtitle === 'string'
+        ? s.heroSubtitle.trim().slice(0, 400)
+        : DEFAULT_SETTINGS.heroSubtitle,
+    streamTitle:
+      typeof s.streamTitle === 'string' ? s.streamTitle.trim().slice(0, 80) : DEFAULT_SETTINGS.streamTitle,
+    activeNotice:
+      typeof s.activeNotice === 'string' ? s.activeNotice.trim().slice(0, 240) : ''
   };
+}
+
+export function getModifiedSettingKeys(current, saved) {
+  const normA = normalizeSettings(current);
+  const normB = normalizeSettings(saved);
+  return Object.keys(DEFAULT_SETTINGS).filter((k) => normA[k] !== normB[k]);
 }
 
 export const SITE_CONFIG = {
@@ -124,9 +272,8 @@ export const SITE_CONFIG = {
   cyclePattern: '1 → 2 → 3 → 1',
   cyclePatternAscii: '1 -> 2 -> 3 -> 1',
   rule: '1 Paragraph = 1 Ad Slot (Unlimited Cyclic Stream)',
-  editionYear: 2026,
-  researchUpdated: 'December 2026',
-  adminEmail: 'jayshreeganesh.in@gmail.com',
+  editionYear: 2027,
+  researchUpdated: 'January 2027',
   publicPages: [
     {
       id: 'ads',
@@ -144,9 +291,19 @@ export const SITE_CONFIG = {
       path: '/researches',
       priority: '0.9',
       changefreq: 'weekly',
-      title: "Ad's Research — AI Slop, How Ads Work & 2026 Benchmarks | ads",
+      title: "Ad's Research — Plain-English Guide, 2026–2027 Real Data & AI Slop | ads",
       description:
-        'Verified 2025–2026 research on AI slop in programmatic advertising, how ad companies & RTB auctions work, global regulations, 15 ad platforms, 26 Tier 1–3 countries, RPM calculator, and 28 cited sources.'
+        'Easy-to-understand guide to online ads, real 2026–2027 market & India data, platform ad costs, cookies/ad-blockers/bot traffic, AI slop research, 15 ad platforms, 26 Tier 1–3 countries, RPM calculator, FAQ, and 44 cited sources.'
+    },
+    {
+      id: 'companies',
+      name: "Ad's Companies",
+      path: '/companies',
+      priority: '0.9',
+      changefreq: 'weekly',
+      title: "Ad's Companies — Easy to Enterprise Requirements, Mechanics & Worth | ads",
+      description:
+        'Compare 22 advertising companies ordered from Easy (Adsterra, Monetag, HilltopAds) to High / Enterprise (Google Ads, Meta, Amazon APS, The Trade Desk, AppLovin, Magnite, PubMatic) with entry requirements, payouts, step-by-step mechanics, and verified revenue worth.'
     },
     {
       id: 'about',
@@ -160,22 +317,16 @@ export const SITE_CONFIG = {
     }
   ],
   researchAliases: ['/researchs', '/research', '/adsresearchs', '/adsresearches'],
+  companiesAliases: ['/company', '/ad-companies', '/ads-companies', '/networks'],
   openFeeds: [
     { label: 'robots.txt', path: '/robots.txt', kind: 'Text', desc: 'Permanent Allow: / policy for all crawlers & AI agents.' },
-    { label: 'sitemap.xml', path: '/sitemap.xml', kind: 'XML', desc: 'XML sitemap listing all 3 public pages and structured feeds.' },
+    { label: 'sitemap.xml', path: '/sitemap.xml', kind: 'XML', desc: 'XML sitemap listing all 4 public pages and structured feeds.' },
     { label: 'llms.txt', path: '/llms.txt', kind: 'Markdown', desc: 'Concise AI-agent overview, verified highlights, and active ads summary.' },
-    { label: 'llms-full.txt', path: '/llms-full.txt', kind: 'Markdown', desc: 'Full 2026 research digest, 28 sources, and live JSON ad queue.' },
-    { label: 'ads.json API', path: '/api/public/ads.json', kind: 'JSON', desc: 'Open-CORS live cyclic stack queue and pagination endpoint.' },
-    { label: 'research.json API', path: '/api/public/research.json', kind: 'JSON', desc: 'Structured 2026 AI slop research, benchmarks, glossary & 28 sources.' },
+    { label: 'llms-full.txt', path: '/llms-full.txt', kind: 'Markdown', desc: 'Full 2026–2027 research digest, companies summary, 44 sources, and live JSON ad queue.' },
+    { label: 'ads.json API', path: '/api/public/ads.json', kind: 'JSON', desc: 'Open-CORS live cyclic stack queue with filtering & pagination.' },
+    { label: 'research.json API', path: '/api/public/research.json', kind: 'JSON', desc: 'Structured plain-English guide, 2026–2027 data, glossary & 44 sources.' },
+    { label: 'companies.json API', path: '/api/public/companies.json', kind: 'JSON', desc: '22 ad companies ordered Easy → Enterprise with requirements, mechanics & revenue.' },
     { label: 'formats.json API', path: '/api/public/formats.json', kind: 'JSON', desc: 'Standardized metadata for all 9 auto-detected ad formats.' },
-    { label: 'meta.json API', path: '/api/public/meta.json', kind: 'JSON', desc: 'Site identity, stack model rules, and permanent bot policy metadata.' }
+    { label: 'meta.json API', path: '/api/public/meta.json', kind: 'JSON', desc: 'Site identity, stack model rules, brand tokens, and bot policy metadata.' }
   ]
 };
-
-export function isAuthorizedAdminUser(user) {
-  if (!user || !user.email) return false;
-  return (
-    user.email.trim().toLowerCase() === SITE_CONFIG.adminEmail.toLowerCase() &&
-    user.emailVerified === true
-  );
-}

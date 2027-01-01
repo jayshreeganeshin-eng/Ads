@@ -1,16 +1,35 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, KeyRound, Lock, LogOut, Mail, ShieldAlert } from 'lucide-react';
-import { sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  LogOut,
+  Mail,
+  RefreshCw,
+  ShieldAlert
+} from 'lucide-react';
+import { sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup } from 'firebase/auth';
 import {
   ADMIN_EMAIL,
   auth,
   authPersistenceReady,
   formatAuthError,
   googleProvider,
-  googleSwitchAccountProvider
+  googleSwitchAccountProvider,
+  resendAdminVerificationEmail
 } from '../../firebase';
 
-export function AdminLogin({ user, isAdmin, showOpenLink, setShowOpenLink, onNavigate }) {
+export function AdminLogin({
+  user,
+  isAdmin,
+  showOpenLink,
+  setShowOpenLink,
+  onRefreshUser,
+  onSignOut,
+  onNavigate
+}) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -29,16 +48,23 @@ export function AdminLogin({ user, isAdmin, showOpenLink, setShowOpenLink, onNav
     }
   })();
 
+  const isUnverifiedOwner =
+    Boolean(user && !isAdmin && user.email && user.email.trim().toLowerCase() === ADMIN_EMAIL.toLowerCase() && user.emailVerified === false);
+
   const handleGoogleSignIn = async (switchAccount = false) => {
     setAuthError('');
     setAuthNotice('');
     setShowConsoleTip(false);
 
-    const standalone = new URL(window.location.href);
-    if (standalone.hostname === '127.0.0.1') {
-      standalone.hostname = 'localhost';
-      window.location.replace(standalone.toString());
-      return;
+    try {
+      const standalone = new URL(window.location.href);
+      if (standalone.hostname === '127.0.0.1') {
+        standalone.hostname = 'localhost';
+        window.location.replace(standalone.toString());
+        return;
+      }
+    } catch {
+      // Ignore URL edge case
     }
 
     setAuthBusy(true);
@@ -111,23 +137,55 @@ export function AdminLogin({ user, isAdmin, showOpenLink, setShowOpenLink, onNav
     }
   };
 
-  const handleSignOut = async () => {
+  const handleSendVerification = async () => {
+    setAuthError('');
+    setAuthNotice('');
+    setAuthBusy(true);
+    try {
+      await resendAdminVerificationEmail();
+      setAuthNotice(`Verification link sent to ${user?.email}. Open the email, click the link, then press "I Verified — Refresh Session".`);
+    } catch (err) {
+      setAuthError(formatAuthError(err));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleRefreshVerification = async () => {
+    setAuthError('');
+    setAuthNotice('');
+    setAuthBusy(true);
+    try {
+      const refreshed = await onRefreshUser?.();
+      if (refreshed?.emailVerified) {
+        setAuthNotice('Email verified! Opening Admin Panel…');
+      } else {
+        setAuthError('Your email is still showing as unverified. Click the link in your inbox and retry.');
+      }
+    } catch (err) {
+      setAuthError(formatAuthError(err));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSignOutClick = async () => {
     setAuthError('');
     setAuthNotice('');
     try {
-      await signOut(auth);
+      await onSignOut?.();
     } catch (err) {
       setAuthError(formatAuthError(err));
     }
   };
 
   return (
-    <section className="section">
+    <section className="section auth-section">
       <div className="container auth-container">
         <div className="card auth-card">
           <div className="auth-card-head">
             <div className="auth-icon-badge" aria-hidden="true">
-              <Lock size={18} />
+              <Lock size={19} />
             </div>
             <div>
               <div className="section-kicker" style={{ marginBottom: '2px' }}>Hidden Route · Restricted Access</div>
@@ -137,17 +195,42 @@ export function AdminLogin({ user, isAdmin, showOpenLink, setShowOpenLink, onNav
 
           <p className="auth-subtitle">
             Sign in with <strong>Email &amp; Password</strong> or <strong>Google</strong> using your
-            verified owner account to manage live rotating ad stacks and global site controls.
+            verified owner account to manage live rotating ad stacks, rotation rules, and site controls.
           </p>
 
           {user && !isAdmin ? (
             <div className="alert alert-error auth-alert" role="alert">
-              <ShieldAlert size={16} aria-hidden="true" />
-              <div>
-                Signed in as <strong>{user.email || 'unknown account'}</strong>
-                {user.emailVerified === false ? ' (email not verified)' : ''}, which is not authorized
-                for admin writes. Only the verified owner account (<code>{ADMIN_EMAIL}</code>) can
-                publish changes.
+              <ShieldAlert size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
+              <div style={{ flex: 1 }}>
+                <div>
+                  Signed in as <strong>{user.email || 'unknown account'}</strong>
+                  {user.emailVerified === false ? ' (email not verified)' : ''}, which is not yet
+                  authorized for admin writes.
+                </div>
+                {isUnverifiedOwner ? (
+                  <div className="auth-verify-actions">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={authBusy}
+                      onClick={handleSendVerification}
+                    >
+                      <Mail size={13} /> Send Verification Email
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={authBusy}
+                      onClick={handleRefreshVerification}
+                    >
+                      <RefreshCw size={13} /> I Verified — Refresh Session
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ marginTop: '6px', fontSize: '0.82rem' }}>
+                    Switch to the verified owner account (<code>{ADMIN_EMAIL}</code>) to unlock controls.
+                  </div>
+                )}
               </div>
             </div>
           ) : null}
@@ -173,8 +256,9 @@ export function AdminLogin({ user, isAdmin, showOpenLink, setShowOpenLink, onNav
           ) : null}
 
           {authNotice ? (
-            <div className="alert alert-success" role="status">
-              {authNotice}
+            <div className="alert alert-success auth-alert" role="status">
+              <CheckCircle2 size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }} />
+              <span>{authNotice}</span>
             </div>
           ) : null}
 
@@ -189,7 +273,7 @@ export function AdminLogin({ user, isAdmin, showOpenLink, setShowOpenLink, onNav
                   type="email"
                   autoComplete="email"
                   className="input"
-                  placeholder="admin@adsweb.cloud.run"
+                  placeholder="owner@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   disabled={authBusy}
@@ -282,7 +366,7 @@ export function AdminLogin({ user, isAdmin, showOpenLink, setShowOpenLink, onNav
               ← Back to Public Site
             </a>
             {user ? (
-              <button type="button" className="btn btn-sm" onClick={handleSignOut}>
+              <button type="button" className="btn btn-sm" onClick={handleSignOutClick}>
                 <LogOut size={14} /> Sign Out
               </button>
             ) : null}

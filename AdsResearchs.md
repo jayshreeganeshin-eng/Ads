@@ -154,3 +154,57 @@ On the creative and compliance side, brands reduce backlash risk by keeping huma
 26. **Overads (October 19, 2026)** — *AI-generated content disclosure rules for ads (EU, Meta, FTC)*: https://overads.io/blog/ai-generated-ad-disclosure-rules
 27. **Genly (October 29, 2026)** — *AI Labels on Ads: What Meta and the EU AI Act Require (2026)*: https://trygenly.io/en/blog/ai-label-ads-meta-ai-act
 28. **Lume Studio (2026)** — *AI-Generated Ads Disclosure Rules for 2026: EU, US and Platforms*: https://lume-studio.ai/blog/ai-generated-ads-disclosure-rules
+
+---
+
+## 10. January 2027 Update: Plain-English Guide, Global & India Market, Ad Costs, Cookies & Bots
+
+### 10.1 Online Ads Explained Simply (4 Pricing Models)
+| Model | Plain Meaning | Formula | Real Example |
+| :--- | :--- | :--- | :--- |
+| **CPM** | Cost Per 1,000 Views | `Cost ÷ Impressions × 1,000` | $10 CPM × 50,000 views = $500 |
+| **CPC** | Cost Per Click | `Spend ÷ Clicks` | 100 clicks at $2 = $200 (US Google Search median: $5.42) |
+| **CPA / CPL** | Cost Per Sale / Lead | `Spend ÷ Actions` | 5 leads at $27.39 CPL (US Facebook median) ≈ $137 |
+| **Page RPM** | Publisher Earnings per 1,000 Pageviews | `Earnings ÷ Pageviews × 1,000` | $180 ÷ 15,000 PVs × 1,000 = $12.00 RPM |
+
+### 10.2 Real Worked Examples
+- **Follow One $100 Advertiser Budget:** Direct sponsorship keeps **$100 (100%)** · Google AdSense via Google Ads keeps **~$68** (80% net after buyer platform fee; 51% for Search) · Open programmatic average (ANA Q3 2025) keeps **$47.10** · Extreme long-tail Adalytics case kept **$4.00** ($0.29 of $8.04 bid).
+- **100,000 Monthly Pageviews (general tech/how-to illustrative display ranges):** U.S. (Tier 1) **$1,200–$3,800/mo** · Germany (Tier 1) **$600–$1,900/mo** · UAE / South Korea (Tier 2) **$400–$1,400/mo** · India (Tier 3) **$60–$320/mo** (English SaaS/finance earns 3–5× general news).
+
+### 10.3 Global & Regional Ad Market (2026–2027 Verified Forecasts)
+- **Global Total Ad Spend (Dentsu, Dec 2, 2026):** +6.5% in 2026 and **+6.3% to $1.16 trillion in 2027** (outpacing IMF 3.1% global GDP growth), with digital crossing **70%+ of total spend** for the first time.
+- **WPP Media Global Forecast (Dec 7, 2026):** +11% in 2026 and +8.5% in 2027 (excl. U.S. political).
+- **AI Answer / Generative Search Ads (WPP Media, Dec 2026):** Projected to jump from **$9.8B (2026) → $22.9B (2027)** and exceed **$120B by 2030**.
+- **U.S. Video, CTV, Creator & Retail Media:** U.S. digital video **>$80B in 2026** (IAB) · U.S. creator ad spend **$44B in 2026**, up from $13.9B in 2021 and $37B in 2025 (IAB) · U.S. programmatic CTV **$34.87B in 2026**, 54% linear TV reallocation (eMarketer/IAB) · U.S. retail media projected at **$88.34B in 2027**, +18.7% YoY (eMarketer).
+- **India Snapshot (World's #8 Ad Market):** dentsu-e4m reports calendar 2025 ad spend of **₹1,21,339 crore (+8.3%)** and digital **₹71,621 crore (+19%, 59% share — up from ~12% in 2016)**, projected at **₹98,034 crore (~70% share) in 2027** (2025 digital split: Social 29%, Video 28%, Search 23%, e-Retail ₹17,601 Cr +56%). WPP Media (broader scope) projects **₹2 lakh crore ($22.9B) in 2026 → ₹2.31 lakh crore ($26B, +13.4%) in 2027**, with retail media growing **+30%/year** to ₹428.7B ($4.8B). ASCI H1 FY2026–27 (Dec 2026) reports **98%** of ad violations occur on digital platforms, while 76% of Forbes India Top 100 Digital Stars violated disclosure norms in 2025.
+
+### 10.4 Real 2026 Advertiser Ad Cost Benchmarks
+- **Google Search (US, WordStream/LocaliQ, n=13,474):** 6.64% CTR · **$5.42 CPC** · 8.18% CVR · **$66.69 CPL**. (Triple Whale ecommerce: 3.27× ROAS, $28.14 CPA.)
+- **Meta Ads (US Ecommerce, Triple Whale / AdBacklog):** **$15.72 CPM** · $0.60 traffic CPC · 8.54% lead CVR · **$27.39 CPL**.
+- **Meta Ads (India, Superads / Buzzlab / upGrowth):** **~$3.25 CPM** (~₹50–₹400 range; CPC ₹4–₹50; 80%–93% lower vs. global — U.S. Meta CPMs run ~17× India's).
+- **TikTok Ads:** **$4.08–$4.09 CPM**.
+- **LinkedIn Ads (B2B, Kiin / Balistro):** **$36.23 CPM** · **$164 CPL**.
+- **Amazon Ads (Sellrbox / Socialee / Fulfillio):** **$0.89–$1.22 CPC** · ~0.58% CTR · 6.9%–11.1% CVR · ~30%–33% ACoS.
+
+### 10.5 Cookies, Ad Blockers & Imperva 2026 Bot Traffic
+- **Google Chrome Third-Party Cookies:** **Remain ON by default** (phase-out dropped Jul 2024; standalone consent prompt skipped Apr 2025; deprecated Privacy Sandbox APIs retired in 2025–2026).
+- **Ad Blockers (Backlinko / GWI, Mar 2026):** **1.77 billion users globally (29.5%)**, **32.5% U.S.**, **40.1% Indonesia** (highest national rate).
+- **Imperva Bad Bot Report 2026:** **53% automated web traffic** (up from 51% in 2024, 49.6% in 2023), **40% bad bots** (up from 37%), **47% human** (down from 49%), and **25M/day AI-enabled bot attacks blocked** (12.5× YoY).
+
+### 10.6 Additional Verified Sources (29–44)
+29. **Dentsu (December 2, 2026)** — *Global Ad Market Set To Outperform: +6.3% to $1.16 Trillion in 2027*: https://www.dentsu.com/news-releases/global-ad-market-set-to-outperform-as-growth-forecast-to-surge-to-6-3-percent-in-2027
+30. **WPP Media (December 7, 2026)** — *This Year Next Year 2026 End-of-Year Global Ad Growth Forecast*: https://www.wppmedia.com/news/report-this-year-next-year-end-of-year-2026
+31. **Search Engine Land (December 7, 2026)** — *AI Answer Ads Forecast to Double to $22.9B in 2027 (WPP Media)*: https://searchengineland.com/ai-answer-ads-forecast-double-2027-503872
+32. **ET BrandEquity / WPP Media (December 8, 2026)** — *India's Ad Market to Grow 13.4% to $26B in 2027*: https://brandequity.economictimes.indiatimes.com/news/research/advertising/indias-ad-market-to-grow-13-4-to-26-billion-in-2027-social-and-retail-media-lead-growth-wpp-media-tyny-report/136515315
+33. **exchange4media (December 8, 2026)** — *Why WPP Media Sees $26B in India While Dentsu Estimates $14.5B*: https://www.exchange4media.com/advertising-news/why-wpp-media-sees-a-26-billion-ad-market-in-india-while-dentsu-estimates-145-billion-161090.html
+34. **MaxLeadz / dentsu-e4m (December 13, 2026)** — *India Digital Advertising Statistics 2026*: https://www.maxleadz.in/blog/india-digital-advertising-statistics-2026
+35. **IAB (May 5, 2026)** — *U.S. Digital Video Ad Spend to Surpass $80B in 2026*: https://www.iab.com/news/u-s-digital-video-ad-spend-to-surpass-80b-in-2026/
+36. **IAB (November 10, 2026)** — *The Creator Economy's Next Chapter ($44B Forecast in 2026)*: https://www.iab.com/insights/the-creator-economys-next-chapter/
+37. **StackAdapt / eMarketer (December 9, 2026)** — *Connected TV Statistics ($34.87B Programmatic CTV in 2026)*: https://www.stackadapt.com/resources/blog/connected-tv-stats
+38. **WordStream / LocaliQ (September 16, 2026)** — *Google Ads Benchmarks 2026*: https://www.wordstream.com/blog/2026-google-ads-benchmarks
+39. **Balistro / Triple Whale / Kiin (November 25, 2026)** — *Ad Cost Benchmarks 2026*: https://www.balistro.com/benchmarks
+40. **Buzzlab / Superads (December 18, 2026)** — *Meta Ads Benchmarks 2026, Global and India*: https://www.buzzlab.in/post/meta-ads-benchmarks
+41. **Sellrbox Research (November 15, 2026)** — *Amazon Advertising Statistics 2026*: https://sellrbox.com/research/amazon-advertising-benchmarks/statistics
+42. **Google Privacy Sandbox (December 17, 2026)** — *Third-Party Cookies & Deprecated APIs Status*: https://privacysandbox.google.com/cookies
+43. **Backlinko / GWI (March 19, 2026)** — *Ad Blocker Usage and Demographic Statistics 2026*: https://backlinko.com/ad-blockers-users
+44. **Imperva (November 2, 2026)** — *Bad Bot Report 2026*: https://www.imperva.com/bad-bot-report/

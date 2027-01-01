@@ -1,9 +1,9 @@
-import React from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import { resolveFormat } from '../utils/adFormats';
 import { DEFAULT_SETTINGS } from '../../shared/siteConfig.js';
 import { AdEmbed } from './AdEmbed';
 
-export function AdSlot({
+export const AdSlot = memo(function AdSlot({
   slotNumber = 1,
   ads = [],
   globalPointer = 0,
@@ -13,28 +13,31 @@ export function AdSlot({
   onTryPreview
 }) {
   const cfg = { ...DEFAULT_SETTINGS, ...(settings || {}) };
-  const openNewTab = true;
   const dense = cfg.cardDensity === 'compact' || compact;
   const validAds = Array.isArray(ads) ? ads.filter((a) => a && Array.isArray(a.links) && a.links.length > 0) : [];
+  const [localShift, setLocalShift] = useState(0);
+  const advanceTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
+  }, []);
 
   if (validAds.length === 0) {
     if (cfg.showEmptyPlaceholders === false) return null;
-    const stackPos = ((slotNumber - 1) % 3) + 1;
     return (
-      <aside className="ad-slot ad-slot-empty" aria-label={`Ad slot ${slotNumber}`}>
-        <div className="ad-slot-meta">
-          <span className="slot-tag slot-tag-neutral">Ad Slot #{slotNumber}</span>
-          <span className="slot-hint">
-            Cyclic Stack {stackPos}/3 · {onTryPreview ? 'Try “Try Preview Stack” to test live rotation' : 'Ready for live campaigns'}
-          </span>
-        </div>
+      <aside className="ad-slot ad-slot-empty ad-slot-logo-only" aria-label={`Ad slot ${slotNumber}`}>
+        <img
+          src="/logo-mark.svg"
+          alt=""
+          width="36"
+          height="36"
+          className="ad-embed-loader-logo ad-slot-empty-logo"
+        />
         {onTryPreview && cfg.showPreviewButton ? (
           <button type="button" className="btn btn-sm" onClick={onTryPreview}>
             Try Preview Stack
           </button>
-        ) : (
-          <span className="slot-hint mono">1 → 2 → 3 → 1</span>
-        )}
+        ) : null}
       </aside>
     );
   }
@@ -44,12 +47,21 @@ export function AdSlot({
   const ad = validAds[adIndex];
   const links = ad.links;
   const linkIndex =
-    (Math.floor((slotNumber - 1) / validAds.length) + effectivePointer + (ad.activeIndex || 0)) % links.length;
+    (Math.floor((slotNumber - 1) / validAds.length) + effectivePointer + localShift + (ad.activeIndex || 0)) % links.length;
   const link = links[linkIndex] || links[0];
   const resolved = resolveFormat(link);
   const isInternalPreview = isDemo || ad?.isDemo;
   const rawCopy = (ad.paragraph || '').trim();
   const hasCustomCopy = rawCopy && rawCopy.toLowerCase() !== 'sponsored paragraph placement';
+
+  const handleClick = () => {
+    if (cfg.autoAdvanceOnClick !== false && links.length > 1) {
+      if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = setTimeout(() => {
+        setLocalShift((s) => s + 1);
+      }, 150);
+    }
+  };
 
   return (
     <aside
@@ -73,9 +85,10 @@ export function AdSlot({
           eager={slotNumber <= 2}
           compact={dense}
           isDemo={isInternalPreview}
-          openInNewTab={openNewTab}
+          settings={cfg}
+          onLinkClick={handleClick}
         />
       ) : null}
     </aside>
   );
-}
+});

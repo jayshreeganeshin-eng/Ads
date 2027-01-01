@@ -107,7 +107,7 @@ function stripTrailingUrlPunctuation(rawUrl = '') {
   let u = String(rawUrl || '').trim();
   while (u.length > 0) {
     const last = u[u.length - 1];
-    if (last === ',' || last === ';' || last === '.' || last === ']') {
+    if (last === ',' || last === ';' || last === '.' || last === ']' || last === ':' || last === '!' || last === "'" || last === '"') {
       u = u.slice(0, -1);
       continue;
     }
@@ -122,6 +122,52 @@ function stripTrailingUrlPunctuation(rawUrl = '') {
     break;
   }
   return u;
+}
+
+export function normalizeUrlInput(rawUrl = '') {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed.replace(/^(https?):\/\//i, (_, p) => `${p.toLowerCase()}://`);
+  }
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+([/:?#].*)?$/i.test(trimmed)) {
+    return `https://${trimmed}`;
+  }
+  return trimmed;
+}
+
+export function validateHttpUrl(rawUrl) {
+  const url = String(rawUrl || '').trim();
+  if (!url) return { valid: false, reason: 'URL is required' };
+  if (url.length > 2048) return { valid: false, reason: 'URL exceeds 2048 characters' };
+  if (/[\s\u0000-\u001f\u007f"<>]/.test(url)) {
+    return { valid: false, reason: 'URL cannot contain spaces or invalid characters' };
+  }
+  if (!/^https?:\/\//i.test(url)) {
+    const candidate = normalizeUrlInput(url);
+    if (candidate !== url && isValidHttpUrl(candidate)) {
+      return {
+        valid: false,
+        reason: 'Missing https:// prefix',
+        suggestion: candidate
+      };
+    }
+    return { valid: false, reason: 'URL must start with http:// or https://' };
+  }
+  if (url.length < 10) return { valid: false, reason: 'URL is too short' };
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return { valid: false, reason: 'Only http:// and https:// URLs are allowed' };
+    }
+    const host = parsed.hostname;
+    if (host === 'localhost' || (host.length >= 3 && host.includes('.'))) {
+      return { valid: true, reason: '', normalized: url.replace(/^(https?):\/\//i, (_, p) => `${p.toLowerCase()}://`) };
+    }
+    return { valid: false, reason: 'Enter a valid domain name (e.g. example.com)' };
+  } catch {
+    return { valid: false, reason: 'Malformed URL syntax' };
+  }
 }
 
 export function isValidHttpUrl(rawUrl) {
@@ -155,10 +201,12 @@ export function detectAdFormat({ url = '', label = '', size = '', raw = '' } = {
   if (sizeMatch) {
     const w = Number(sizeMatch[1]);
     const h = Number(sizeMatch[2]);
-    if (w >= 50 && h >= 40 && w <= 4000 && h <= 4000) {
+    // Ignore year-pair tokens like 2025x2026 in article paths
+    const looksLikeYearPair = w >= 1990 && w <= 2100 && h >= 1990 && h <= 2100;
+    if (!looksLikeYearPair && w >= 50 && h >= 40 && w <= 4000 && h <= 4000) {
       detectedSize = detectedSize || `${w}x${h}`;
       if (w >= 900 && h >= 500) return { format: 'full', size: detectedSize };
-      if (Math.abs(w - h) <= 30 && w >= 180) return { format: 'square', size: detectedSize };
+      if (Math.abs(w - h) <= 30 && w >= 180 && w <= 800) return { format: 'square', size: detectedSize };
       if (h >= 500 && w <= 320) return { format: 'skyscraper', size: detectedSize };
       if (w >= 280 && w <= 360 && h >= 220 && h <= 300) return { format: 'rectangle', size: detectedSize };
       if (w / Math.max(1, h) >= 3) return { format: 'banner', size: detectedSize };
@@ -200,15 +248,28 @@ export function resolveFormat(link) {
   return detectAdFormat(link);
 }
 
-export function parseSmartPaste(rawText = '') {
+export function parseSmartPasteDetailed(rawText = '', { maxLinks = 15, existingUrls = [] } = {}) {
   const results = [];
-  const seen = new Set();
+  const seen = new Set(
+    (existingUrls || [])
+      .map((u) => String(u || '').trim().replace(/^(https?):\/\//i, (_, p) => `${p.toLowerCase()}://`))
+      .filter(Boolean)
+  );
+  let duplicatesSkipped = 0;
+  let truncatedCount = 0;
 
   const pushUnique = (url, label, raw = '') => {
     const decodedUrl = decodeHtmlEntities(url);
     const cleanUrl = stripTrailingUrlPunctuation(decodedUrl).replace(/^(https?):\/\//i, (_, p) => `${p.toLowerCase()}://`);
     if (!isValidHttpUrl(cleanUrl)) return;
-    if (seen.has(cleanUrl)) return;
+    if (seen.has(cleanUrl)) {
+      duplicatesSkipped += 1;
+      return;
+    }
+    if (results.length >= maxLinks) {
+      truncatedCount += 1;
+      return;
+    }
     seen.add(cleanUrl);
     const cleanLabel = decodeHtmlEntities(String(label || '').replace(/\s+/g, ' ').trim());
     const hostLabel = extractDomainLabel(cleanUrl) || 'Ad Link';
@@ -222,6 +283,12 @@ export function parseSmartPaste(rawText = '') {
   };
 
   const text = String(rawText || '');
+
+  // Markdown links: [Label](https://...)
+  const mdLinkRe = /\[([^\]]{1,120})\]\((https?:\/\/[^\s)]+)\)/gi;
+  for (const m of text.matchAll(mdLinkRe)) {
+    pushUnique(m[2], m[1], m[0]);
+  }
 
   // HTML anchor tags
   const anchorRe = /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
@@ -244,28 +311,67 @@ export function parseSmartPaste(rawText = '') {
       pushUnique(pipe[2], pipe[1], line);
       continue;
     }
-    const urlMatches = line.match(/https?:\/\/[^\s"'<>]+/gi) || [];
+    const urlMatches = line.match(/https?:\/\/[^\s"'<>)]+/gi) || [];
     for (const u of urlMatches) {
       pushUnique(u, '', line);
     }
   }
 
-  return results.slice(0, 15);
+  return { links: results, duplicatesSkipped, truncatedCount };
+}
+
+export function parseSmartPaste(rawText = '') {
+  return parseSmartPasteDetailed(rawText).links;
+}
+
+export function compareAds(a, b) {
+  return (
+    (Number(b?.priority) || 0) - (Number(a?.priority) || 0) ||
+    (Number(b?.createdAt) || 0) - (Number(a?.createdAt) || 0) ||
+    String(a?.id || '').localeCompare(String(b?.id || ''))
+  );
+}
+
+export function filterAdsCollection(ads = [], { category = 'All', format = 'all', q = '' } = {}) {
+  const cat = String(category || 'All').trim();
+  const fmt = String(format || 'all').trim().toLowerCase();
+  const query = String(q || '').trim().toLowerCase();
+
+  return (Array.isArray(ads) ? ads : [])
+    .filter((a) => a && Array.isArray(a.links) && a.links.length > 0)
+    .filter((a) => !cat || cat === 'All' || (a.category || 'General') === cat)
+    .map((a) => {
+      if (!fmt || fmt === 'all') return a;
+      const matchingLinks = a.links.filter((l) => resolveFormat(l).format === fmt);
+      return { ...a, links: matchingLinks };
+    })
+    .filter((a) => a.links.length > 0)
+    .filter((a) => {
+      if (!query) return true;
+      return (
+        (a.title || '').toLowerCase().includes(query) ||
+        (a.paragraph || '').toLowerCase().includes(query) ||
+        (a.category || '').toLowerCase().includes(query) ||
+        a.links.some(
+          (l) => (l.label || '').toLowerCase().includes(query) || (l.url || '').toLowerCase().includes(query)
+        )
+      );
+    })
+    .sort(compareAds);
 }
 
 export function buildRoundRobinQueue(ads = [], globalPointer = 0) {
   if (!Array.isArray(ads) || !ads.length) return [];
   const validAds = ads.filter((a) => a && Array.isArray(a.links) && a.links.length > 0);
   if (!validAds.length) return [];
-  const ptr = Math.max(0, Math.trunc(Number(globalPointer) || 0));
   const maxLinks = Math.max(0, ...validAds.map((a) => a.links.length));
-  const queue = [];
+  const baseQueue = [];
   for (let round = 0; round < maxLinks; round += 1) {
     for (let idx = 0; idx < validAds.length; idx += 1) {
       const ad = validAds[idx];
-      const linkIdx = (round + (Number(ad.activeIndex) || 0) + ptr) % ad.links.length;
+      const linkIdx = (round + (Number(ad.activeIndex) || 0)) % ad.links.length;
       const link = ad.links[linkIdx];
-      queue.push({
+      baseQueue.push({
         adId: ad.id,
         slotPosition: (idx % 3) + 1,
         stackIndex: (idx % 3) + 1,
@@ -279,7 +385,10 @@ export function buildRoundRobinQueue(ads = [], globalPointer = 0) {
       });
     }
   }
-  return queue;
+  const rawPtr = Math.trunc(Number(globalPointer) || 0);
+  if (!rawPtr || !baseQueue.length) return baseQueue;
+  const ptr = ((rawPtr % baseQueue.length) + baseQueue.length) % baseQueue.length;
+  return baseQueue.slice(ptr).concat(baseQueue.slice(0, ptr));
 }
 
 export function buildCyclicStream(ads = [], totalSlots = 12, globalPointer = 0) {
@@ -294,9 +403,7 @@ export function buildCyclicStream(ads = [], totalSlots = 12, globalPointer = 0) 
     }));
   }
 
-  // Build unshifted base queue so rotating by globalPointer advances smoothly
-  // without double-shifting both ad order and link index at once.
-  const queue = buildRoundRobinQueue(validAds, 0);
+  const queue = buildRoundRobinQueue(validAds, globalPointer);
   if (!queue.length) {
     return Array.from({ length: safeTotal }, (_, idx) => ({
       slotNumber: idx + 1,
@@ -306,10 +413,8 @@ export function buildCyclicStream(ads = [], totalSlots = 12, globalPointer = 0) 
     }));
   }
 
-  const rawPtr = Math.trunc(Number(globalPointer) || 0);
-  const ptr = ((rawPtr % queue.length) + queue.length) % queue.length;
   return Array.from({ length: safeTotal }, (_, idx) => {
-    const item = queue[(idx + ptr) % queue.length];
+    const item = queue[idx % queue.length];
     return {
       ...item,
       slotNumber: idx + 1,

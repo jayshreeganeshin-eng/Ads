@@ -1,9 +1,9 @@
 export const REPORT_METADATA = {
-  title: 'AI Slop, Verified Industry Facts, and How Advertising Companies Work',
-  edition: 'December 2026 Edition',
-  lastUpdated: '2026-12-31',
-  totalSources: 28,
-  totalGlossaryTerms: 28,
+  title: 'Complete Guide to Online Advertising, AI Slop, Real 2026–2027 Data & How Ad Companies Work',
+  edition: 'January 2027 Edition',
+  lastUpdated: '2027-01-01',
+  totalSources: 44,
+  totalGlossaryTerms: 34,
   totalPlatforms: 15,
   totalCountries: 26
 };
@@ -90,7 +90,7 @@ export const AI_SLOP_PARAGRAPHS = [
   {
     id: 'auctions-2',
     heading: null,
-    text: 'On the buying side, walled gardens increasingly steer brands toward black-box automation: Meta’s Advantage+ surpassed a $75 billion annual revenue run rate in Q2 2026 with nearly 10 million advertisers using at least one generative AI creative tool in Q3 2026 (up from 8M+ in Q1), while Google pushes Performance Max and AI Max. Critics warn this breeds “average-vertising”—feeding algorithms 15–20 statistical variations per ad set instead of distinct strategic concepts. Meanwhile, Imperva (2025) reports 51% of all web traffic is automated; bots now submit fake lead forms and fire conversion pixels, poisoning Smart Bidding signals. (Citation audit: the viral “$172B by 2028” ad-fraud stat does not appear on Juniper Research’s website, whose newest public forecast remains $68B for 2022.)'
+    text: 'On the buying side, walled gardens increasingly steer brands toward black-box automation: Meta’s Advantage+ surpassed a $75 billion annual revenue run rate in Q2 2026 with nearly 10 million advertisers using at least one generative AI creative tool in Q3 2026 (up from 8M+ in Q1), while Google pushes Performance Max and AI Max. Critics warn this breeds “average-vertising”—feeding algorithms 15–20 statistical variations per ad set instead of distinct strategic concepts. Meanwhile, Imperva’s 2026 Bad Bot Report shows 53% of all web traffic is now automated (40% bad bots, only 47% human), with 25 million AI-enabled bot attacks blocked daily (12.5× higher than 2024); bots now submit fake lead forms and fire conversion pixels, poisoning Smart Bidding signals. (Citation audit: the viral “$172B by 2028” ad-fraud stat does not appear on Juniper Research’s website, whose newest public forecast remains $68B for 2022.)'
   },
   {
     id: 'trust',
@@ -285,6 +285,8 @@ export const RTB_STEPS = [
 ];
 
 export const AD_GLOSSARY = [
+  { term: 'ACoS', category: 'Pricing', def: 'Advertising Cost of Sale — ad spend divided by ad-attributed sales (common on Amazon Ads). A 30% ACoS means you spent $30 to make $100.' },
+  { term: 'AdSense Revenue Share', category: 'Pricing', def: 'Official Google split for AdSense for Content: publishers receive 80% of net revenue after buyer platform fees (~68% effective via Google Ads), and 51% on Search.' },
   { term: 'AI Slop', category: 'Quality', def: 'Low-value, mass-produced synthetic content created primarily by AI for monetization with little human input, originality, or audience value.' },
   { term: 'Ad Exchange', category: 'Ecosystem', def: 'Digital marketplace where publishers’ available ad slots are auctioned in real time to competing demand platforms (e.g., Google AdX).' },
   { term: 'ads.txt', category: 'Trust', def: 'Public file hosted on a publisher domain listing authorized sellers permitted to monetize its inventory.' },
@@ -294,16 +296,20 @@ export const AD_GLOSSARY = [
   { term: 'CPC', category: 'Pricing', def: 'Cost Per Click — advertiser pays only when a visitor clicks the creative.' },
   { term: 'CPM', category: 'Pricing', def: 'Cost Per Mille — amount paid per 1,000 ad impressions delivered.' },
   { term: 'CTR', category: 'Metrics', def: 'Click-Through Rate — clicks divided by impressions, expressed as a percentage.' },
+  { term: 'CTV (Connected TV)', category: 'Ecosystem', def: 'Streaming TV watched on internet-connected smart TVs or devices (e.g., YouTube TV, Disney+, JioHotstar), bought programmatically like digital video.' },
   { term: 'Direct Deals / PMP', category: 'Auction', def: 'Invitation-only Private Marketplaces and guaranteed contracts offering tighter quality control than open auctions.' },
   { term: 'DSP', category: 'Ecosystem', def: 'Demand-Side Platform used by advertisers and agencies to automate bidding across exchanges (e.g., The Trade Desk, DV360).' },
   { term: 'eCPM', category: 'Pricing', def: 'Effective CPM — total earnings divided by impressions in thousands for cross-format comparison.' },
   { term: 'Fill Rate', category: 'Metrics', def: 'Percentage of ad requests successfully filled with a paid creative.' },
+  { term: 'First-Party Data', category: 'Trust', def: 'Information collected directly from a brand or publisher’s own consenting users (emails, purchases, logins) instead of cross-site trackers.' },
+  { term: 'Generative Search Ads', category: 'Ecosystem', def: 'Sponsored placements appearing inside AI answer experiences such as Google AI Overviews, AI Mode, and ChatGPT.' },
   { term: 'Header Bidding', category: 'Auction', def: 'Pre-auction technique inviting multiple SSPs to bid simultaneously before the primary ad server picks a winner.' },
   { term: 'IVT', category: 'Quality', def: 'Invalid Traffic — bots, crawlers, click farms, and automated scripts excluded from valid ad billing.' },
   { term: 'MFA', category: 'Quality', def: 'Made-for-Advertising sites designed primarily to maximize ad impressions per visit via dense layouts and clickbait arbitrage.' },
   { term: 'Page RPM', category: 'Metrics', def: 'Estimated publisher revenue earned per 1,000 pageviews across all ads rendered on the page.' },
   { term: 'Price Floor', category: 'Auction', def: 'Minimum CPM threshold a publisher accepts before allowing lower bids to clear.' },
   { term: 'Principal Media', category: 'Ecosystem', def: 'Agency model buying ad inventory wholesale on its own balance sheet and reselling it to clients at a margin.' },
+  { term: 'Retail Media', category: 'Ecosystem', def: 'Ads displayed inside shopping apps and quick-commerce sites (like Amazon, Walmart, Flipkart, or Blinkit) where buyers already intend to purchase.' },
   { term: 'ROAS', category: 'Metrics', def: 'Return on Ad Spend — gross revenue generated divided by advertising cost.' },
   { term: 'RTB', category: 'Auction', def: 'Real-Time Bidding — automated millisecond-scale auctions pricing individual impressions as a page loads.' },
   { term: 'sellers.json', category: 'Trust', def: 'Vendor-hosted manifest exposing who pays whom and verifying direct vs. reseller roles across ad tech.' },
@@ -421,7 +427,7 @@ export const PLAYBOOK_CARDS = [
 export const ABOUT_PARAGRAPHS = [
   {
     heading: 'What This “Ads” Website Is Built For',
-    text: 'This website—ads—is an open-access advertising stack and research publication built around one clear architecture: demonstrating and running unlimited rotating paragraph ad slots across all three public pages (Ads, Ad’s Research, and About), paired with verified 2026 research on how advertising companies actually operate and how AI slop affects digital media.'
+    text: 'This website—ads—is an open-access advertising stack and research publication built around one clear architecture: demonstrating and running unlimited rotating paragraph ad slots across all four public pages (Ads, Ad’s Research, Ad’s Companies, and About), paired with verified 2026–2027 research on how advertising companies actually operate and how AI slop affects digital media.'
   },
   {
     heading: 'How Unlimited Cyclic Stacks (1 → 2 → 3 → 1) Work',
@@ -437,7 +443,7 @@ export const ABOUT_PARAGRAPHS = [
   },
   {
     heading: 'Why Research Belongs Next to the Ad Stack',
-    text: 'Programmatic advertising faces a credibility crunch driven by opaque intermediary fees (only 47.1% working media in ANA Q3 2025 benchmarks) and fast-spinning AI slop farms. Publishing 28 cited primary sources and interactive economics tools right beside a working cyclic ad stack gives advertisers, publishers, and readers an honest look at how modern ad tech turns pageviews into revenue.'
+    text: 'Programmatic advertising faces a credibility crunch driven by opaque intermediary fees (only 47.1% working media in ANA Q3 2025 benchmarks) and fast-spinning AI slop farms. Publishing 44 cited primary sources, plain-English guides, and interactive economics tools right beside a working cyclic ad stack gives advertisers, publishers, and readers an honest look at how modern ad tech turns pageviews into revenue.'
   }
 ];
 
@@ -457,7 +463,206 @@ export const BRAND_SYSTEM = {
   ]
 };
 
-// Complete 28-source bibliography synced with AdsResearchs.md
+// ============================================================================
+// Plain-English Beginner Guide, 2026–2027 Market, India, Costs & FAQ
+// ============================================================================
+
+export const BEGINNER_GUIDE_CARDS = [
+  {
+    step: '01',
+    title: 'Think of an Ad Slot Like a Digital Billboard',
+    body: 'A website owner builds helpful content and leaves empty boxes (ad slots). An advertiser rents those boxes to reach readers. When you open a page, software auctions that empty box in less than 100 milliseconds—faster than the blink of an eye—to whichever advertiser bids the most.'
+  },
+  {
+    step: '02',
+    title: 'Why Big Tech Gets Most of the Money',
+    body: 'Platforms like Meta, Google, and Amazon already know what you search, watch, and buy inside their own apps (“walled gardens”), capturing 62.3% of global digital ad spend in eMarketer’s 2026 forecast. Independent websites rely on open ad networks that take middleman fees along the way.'
+  },
+  {
+    step: '03',
+    title: 'Same 1,000 Views, Wildly Different Payout',
+    body: 'Advertisers pay based on what a reader is likely to buy. A software or insurance visitor in the United States may generate $20–$50 per 1,000 pageviews, while a general-entertainment visitor in a developing market may earn $0.50–$2. Country + topic intent = your earnings.'
+  },
+  {
+    step: '04',
+    title: 'Why Clean Human Sites Beat AI Slop Long-Term',
+    body: 'Cheap AI content farms stuff pages with fake articles and sticky ads to grab quick clicks. While some fool old ad-checking tools today, laws (EU AI Act, NY law, India ASCI rules) and buyer blocks are closing the loophole—and 73% of consumers trust suspected AI-made ads less.'
+  }
+];
+
+export const PRICING_MODELS_EXPLAINED = [
+  {
+    model: 'CPM',
+    meaning: 'Cost Per 1,000 Views (Impressions)',
+    formula: 'Cost ÷ Impressions × 1,000',
+    simpleExample: 'Brand pays $10 CPM for 50,000 ad views = $500 spent.',
+    bestFor: 'Brand awareness, video, streaming TV (CTV), display banners.',
+    watchOut: 'You pay even if nobody clicks—make sure ads are actually seen by humans.'
+  },
+  {
+    model: 'CPC',
+    meaning: 'Cost Per Click',
+    formula: 'Total Spend ÷ Total Clicks',
+    simpleExample: '100 clicks at $2.00 CPC = $200 spent (avg US Google Search CPC is $5.42).',
+    bestFor: 'Search ads, shopping listings, driving readers to a landing page.',
+    watchOut: 'Cheap clicks mean nothing if visitors leave immediately without buying.'
+  },
+  {
+    model: 'CPA / CPL',
+    meaning: 'Cost Per Sale / Lead',
+    formula: 'Total Spend ÷ Verified Actions',
+    simpleExample: '5 leads at $27.39 CPL (US Facebook median) = ~$137 spent.',
+    bestFor: 'Performance marketing, lead forms, app installs, affiliate offers.',
+    watchOut: 'Fake bots submitting junk forms can trick automated bidding algorithms.'
+  },
+  {
+    model: 'Page RPM',
+    meaning: 'Publisher Revenue Per 1,000 Pageviews',
+    formula: 'Total Earnings ÷ Pageviews × 1,000',
+    simpleExample: 'Site earns $180 from 15,000 pageviews = $12.00 Page RPM.',
+    bestFor: 'Website owners comparing total money made across multiple ad slots per page.',
+    watchOut: 'One pageview with 3 ads can earn more than 1 impression, so RPM ≠ CPM.'
+  }
+];
+
+export const WORKED_EXAMPLES = [
+  {
+    title: 'Follow One $100 Advertiser Budget',
+    subtitle: 'Why middleman fees (“ad-tech tax”) matter',
+    rows: [
+      { label: 'Direct Sponsorship (zero middlemen)', value: '$100.00', pct: 100, note: 'Brand pays the publisher directly—no auction fee.' },
+      { label: 'Google AdSense (via Google Ads, official split)', value: '$68.00', pct: 68, note: 'Google keeps buy-side fee, then pays publisher 80% of net (~68% effective).' },
+      { label: 'Open Programmatic Average (ANA Q3 2025)', value: '$47.10', pct: 47.1, note: '$52.90 goes to DSPs, SSPs, data, verification, and exchange fees.' },
+      { label: 'Extreme Long-Tail Auction (Adalytics case)', value: '$4.00', pct: 4, note: 'Observed automotive $8.04 bid where publisher kept just $0.29.' }
+    ]
+  },
+  {
+    title: '100,000 Monthly Pageviews — Earnings Reality Check',
+    subtitle: 'Same traffic size, general tech/how-to site (illustrative mid-point display ranges)',
+    rows: [
+      { label: 'United States (Tier 1 · $12–$38 RPM)', value: '$1,200–$3,800/mo', pct: 100, note: 'Strong advertiser budgets + high online checkout rates.' },
+      { label: 'Germany (Tier 1 · $6–$19 RPM)', value: '$600–$1,900/mo', pct: 50, note: 'Largest EU programmatic spend; strong B2B demand.' },
+      { label: 'UAE / South Korea (Tier 2 · $4–$14 RPM)', value: '$400–$1,400/mo', pct: 37, note: 'Growing e-commerce and fintech spending.' },
+      { label: 'India (Tier 3 · $0.60–$3.20 RPM)', value: '$60–$320/mo', pct: 8.5, note: 'English B2B/finance content earns 3–5× general news.' }
+    ]
+  }
+];
+
+export const GLOBAL_CHANNELS_2026_2027 = [
+  { channel: 'Global Total Ad Spend (2027)', value: '$1.16 Trillion', growth: '+6.3% YoY', source: 'Dentsu (Dec 2026)', sharePct: 100, note: 'Digital crosses 70%+ of total global spend for the first time (vs. 3.1% IMF GDP growth).' },
+  { channel: 'US Retail Media (2027)', value: '$88.34 Billion', growth: '+18.7% YoY', source: 'eMarketer (2026)', sharePct: 84, note: 'Ads inside shopping apps (Amazon, Walmart, etc.) where buyers are ready to check out.' },
+  { channel: 'US Digital Video (2026)', value: '$80B+', growth: 'Expanding', source: 'IAB (May 2026)', sharePct: 76, note: 'Driven by short-form social video, creators, and streaming TV.' },
+  { channel: 'US Creator Economy Ads (2026)', value: '$44 Billion', growth: 'Up from $13.9B (2021)', source: 'IAB (Nov 2026)', sharePct: 44, note: 'Hit $37B in 2025; nearly half (48%) of buyers now call creators a must-buy channel.' },
+  { channel: 'US Programmatic CTV (2026)', value: '$34.87 Billion', growth: '54% TV shift', source: 'eMarketer / IAB (2026)', sharePct: 35, note: 'Marketers moved an average 54% of linear TV budgets into streaming Connected TV.' },
+  { channel: 'Global Generative AI Search Ads (2027)', value: '$22.9 Billion', growth: '2.3× from $9.8B (2026)', source: 'WPP Media (Dec 2026)', sharePct: 23, note: 'Google AI Overviews, AI Mode & ChatGPT ads—projected to exceed $120B by 2030.' }
+];
+
+export const INDIA_AD_SNAPSHOT = {
+  headline: 'India: World’s #8 Ad Market & Fastest Major Digital Shift',
+  summary:
+    'India’s digital share jumped from ~12% in 2016 to 59% of total ad spend in 2025 (₹71,621 crore out of ₹1,21,339 crore, per dentsu-e4m) and is projected to approach 70% (₹98,034 crore) in 2027. WPP Media (measuring a broader market definition including smaller digital sellers) values India’s total ad revenue at ₹2 lakh crore ($22.9B) in 2026 and ₹2.31 lakh crore ($26B, +13.4%) in 2027.',
+  highlights: [
+    { label: 'Total Market (WPP 2027)', value: '₹2.31L Cr ($26B)', sub: '+13.4% YoY · #8 globally' },
+    { label: 'Digital Share (2025 → 2027)', value: '59% → ~70%', sub: 'dentsu-e4m Report 2026' },
+    { label: 'Retail Media Growth', value: '+30% / yr', sub: '₹428.7B ($4.8B) by 2027 (WPP)' },
+    { label: 'Digital Ad Violations (ASCI)', value: '98%', sub: 'H1 FY2026–27 report (Dec 2026)' }
+  ],
+  channelSplit: [
+    { label: 'Social Media', share: 29, color: '#0f5132', note: 'Instagram, YouTube Shorts, WhatsApp Business' },
+    { label: 'Online Video', share: 28, color: '#2b6cb0', note: 'YouTube, OTT & Connected TV (CTV)' },
+    { label: 'Paid Search', share: 23, color: '#9f5a13', note: 'Google Search & rising AI Overviews' },
+    { label: 'Other Digital (Display, Retail, etc.)', share: 20, color: '#7b776e', note: 'e-Retail reached ₹17,601 Cr (+56% in 2025)' }
+  ],
+  complianceNote:
+    'According to ASCI’s FY2025–26 & H1 FY2026–27 reports, 98% of ad violations occur on digital platforms, and 76% of Forbes India’s Top 100 Digital Stars missed influencer disclosure rules in 2025 (up from 69% in 2024). Voluntary compliance reached 86% across FY2025–26 (peaking at 100% in Q1 FY2026–27). Why do WPP ($26B) and Dentsu (~$14.5B) differ for India? WPP counts a broader pool of small/long-tail digital & retail media revenues than Dentsu’s tracked agency adex.'
+};
+
+export const AD_COST_BENCHMARKS_2026 = [
+  { platform: 'Google Search (US)', cpm: 'Search auction', cpc: '$5.42 median', ctr: '6.64%', resultMetric: '8.18% CVR · $66.69 CPL', source: 'WordStream / LocaliQ (2026, n=13,474)', takeaway: 'Highest buying intent—people actively searching for an answer or service.' },
+  { platform: 'Meta Ads (US / Ecommerce)', cpm: '$15.72 median', cpc: '$0.60 traffic', ctr: 'Varies by vertical', resultMetric: '8.54% lead CVR · $27.39 CPL', source: 'Triple Whale / AdBacklog (2026)', takeaway: 'Strong discovery & retargeting; cheaper leads than Search in most consumer niches.' },
+  { platform: 'Meta Ads (India)', cpm: '~$3.25 (~₹50–₹400)', cpc: '₹4–₹50 est.', ctr: '1%+ typical', resultMetric: '80%–93% lower vs. global', source: 'Superads / Buzzlab / upGrowth (2026)', takeaway: 'Much cheaper reach per 1,000 views—U.S. Meta CPMs run ~17× higher than India.' },
+  { platform: 'TikTok Ads', cpm: '$4.08–$4.09', cpc: 'Low discovery CPC', ctr: 'Creative-driven', resultMetric: 'Hook-first short video', source: 'Triple Whale / Prooflytics (2025–26)', takeaway: 'Lowest major social CPM; success hinges on the first 3 seconds of native video.' },
+  { platform: 'LinkedIn Ads (B2B)', cpm: '$36.23 median', cpc: 'High B2B CPC', ctr: 'Lower volume', resultMetric: '$164 US content-offer CPL', source: 'Kiin / Balistro (2026)', takeaway: 'Expensive per impression, but reaches verified job titles & enterprise buyers.' },
+  { platform: 'Amazon Ads (Retail)', cpm: 'CPC-dominant', cpc: '$0.89–$1.22', ctr: '~0.58%', resultMetric: '6.9%–11.1% CVR · ~30%–33% ACoS', source: 'Sellrbox / Socialee / Fulfillio (2026)', takeaway: 'Shoppers are already holding a credit card—high conversion rates justify lower CTR.' }
+];
+
+export const BOT_TRAFFIC_TREND = [
+  { year: '2023', humanPct: 50.4, goodBotPct: 17.6, badBotPct: 32.0, note: 'Humans barely ahead of total bots' },
+  { year: '2024', humanPct: 49.0, goodBotPct: 14.0, badBotPct: 37.0, note: 'First year bots outnumbered humans (51% automated)' },
+  { year: '2025 (2026 Report)', humanPct: 47.0, goodBotPct: 13.0, badBotPct: 40.0, note: '53% automated · 25M/day AI bot attacks (12.5× YoY)' }
+];
+
+export const PRIVACY_ADBLOCK_BOTS_2026 = [
+  {
+    kicker: 'Cookies Update',
+    title: 'Chrome Third-Party Cookies Are Still ON',
+    stat: 'Default ON',
+    body: 'Contrary to years of headlines, Google abandoned forced third-party cookie removal in Chrome in July 2024, skipped the standalone consent prompt in April 2025, and retired unused Privacy Sandbox APIs through 2025–2026. Users can still disable cookies manually or in Incognito—making first-party data (newsletters, logins) smarter long-term anyway.',
+    source: 'Google Privacy Sandbox (Dec 2026)'
+  },
+  {
+    kicker: 'Ad Blockers',
+    title: 'Nearly 3 in 10 Internet Users Block Ads',
+    stat: '29.5% (1.77B)',
+    body: 'Backlinko’s 2026 compilation of GWI data puts global ad-blocker adoption at 1.77 billion users (29.5% worldwide). U.S. adoption is 32.5%, while Indonesia leads globally at 40.1%. Note: blocking rate per person is usually higher than lost pageviews, because many people only run blockers on desktop—not phones.',
+    source: 'Backlinko / GWI (Mar 2026)'
+  },
+  {
+    kicker: 'Official Payout Split',
+    title: 'How Google AdSense Splits Revenue',
+    stat: '80% Net / ~68%',
+    body: 'Per Google’s official AdSense documentation, publishers receive 80% of revenue after the buyer platform takes its fee. When an advertiser buys via Google Ads, that works out to roughly 68% effective share for display content (51% for AdSense for Search). The split is identical in every country.',
+    source: 'Google AdSense Help (Official)'
+  },
+  {
+    kicker: 'Bot Traffic Reality',
+    title: 'More Than Half of Web Traffic Is Bots',
+    stat: '53% Automated',
+    body: 'Imperva’s 2026 Bad Bot Report found human browsing shrank to 47% of global web traffic, while malicious bad bots hit 40% (good bots like search crawlers make up ~13%). AI-enabled bot attacks jumped 12.5× to 25 million blocked per day—why ad networks strictly separate welcome crawlers from invalid ad clicks (IVT).',
+    source: 'Imperva Bad Bot Report (2026)'
+  }
+];
+
+export const BEGINNER_FAQ = [
+  {
+    q: 'Why does 1,000 US visits earn $20 while 1,000 Indian visits earn ~$1?',
+    a: 'Ad revenue mirrors what advertisers can afford to bid for a sale. A U.S. software buyer or insurance customer has much higher average order value in USD—so U.S. Meta CPMs run roughly 17× India’s in 2026 trackers. However, Indian English content in B2B, finance, or SaaS earns 3–5× more than general news.'
+  },
+  {
+    q: 'What is the real difference between AI-assisted content and AI slop?',
+    a: 'Using AI to proofread, summarize research, generate code, or resize graphics—with human editing, fact-checking, and real value for readers—is NOT AI slop. Per TAG, ANA, and Fiducia (July 2026), AI slop specifically means low-value, mass-produced synthetic content made primarily to capture ad money with little or no human originality.'
+  },
+  {
+    q: 'Are third-party cookies gone in Google Chrome?',
+    a: 'No. Google dropped its plan to force-block third-party cookies in Chrome in July 2024 and confirmed no standalone prompt in April 2025. As of December 2026, cookies remain on by default in Chrome (though blocked in Incognito and other browsers like Safari/Firefox).'
+  },
+  {
+    q: 'How much money does Google AdSense actually keep?',
+    a: 'For AdSense for Content, Google pays publishers 80% of net revenue after the advertiser platform’s fee. When advertisers use Google Ads to buy those slots, you keep approximately 68% overall. For AdSense for Search, the publisher share is 51%. These percentages are the same globally.'
+  },
+  {
+    q: 'What happens during the ~100ms before an ad appears?',
+    a: 'Your browser asks the publisher’s ad server for an ad. The publisher’s SSP passes that empty box to ad exchanges, which notify competing buyer platforms (DSPs). Each DSP calculates how much that impression is worth, sends a dollar bid, the highest valid bid wins, and the winning creative renders—usually in 50–100 milliseconds.'
+  },
+  {
+    q: 'Why do ad-blocker surveys say ~30% but my site sees fewer blocked ads?',
+    a: 'Surveys count people who use a blocker on at least one device (like a desktop laptop). Because most browsing happens inside mobile apps and phones where blockers are less common, actual blocked pageviews on a typical site are often lower than the headline 29.5% global figure.'
+  },
+  {
+    q: 'What is the easiest way to double ad earnings without stuffing spammy popups?',
+    a: 'Focus on four levers: (1) high-intent commercial niches (finance, SaaS, tools, home improvement), (2) Tier 1 or high-value localized search traffic, (3) reserved container heights with good Core Web Vitals so viewability clears 70%+, and (4) diversifying with direct sponsorships and affiliate links to skip middleman fees.'
+  },
+  {
+    q: 'If this site welcomes bots and AI agents, does that count as ad fraud?',
+    a: 'No. Letting search engines and AI assistants read public research articles and feeds (robots.txt, llms.txt, JSON APIs) is completely legitimate indexing. Ad fraud / Invalid Traffic (IVT) specifically means automating fake ad clicks, fake impressions, or fake form leads to steal advertiser money—which is strictly never done here.'
+  },
+  {
+    q: 'Why do global ad forecasts from WPP Media and Dentsu report different numbers?',
+    a: 'Each agency defines the market differently. For example, in India WPP Media counts a broader set of small/long-tail digital sellers and retail media ($26B for 2027), whereas Dentsu tracks a narrower traditional/agency expenditure base (~$14.5B). Always compare year-over-year growth inside the same report rather than mixing totals across firms.'
+  }
+];
+
+// Complete 44-source verified bibliography (synced with AdsResearchs.md)
 export const SOURCES_LIST = [
   { id: 1, category: 'Benchmark', date: 'Jul 28, 2026', label: 'TAG / ANA / Fiducia — AI Slop Quantified in Digital Advertising Supply Chain for First Time (PR Newswire)', url: 'https://www.prnewswire.com/news-releases/tagana-fiducia-analysis-quantifies-level-of-ai-slop-in-digital-advertising-supply-chain-for-first-time-302836519.html' },
   { id: 2, category: 'Benchmark', date: 'Jul 28, 2026', label: 'ADWEEK — AI Slop Is Fooling Advertisers’ Verification Tools', url: 'https://www.adweek.com/media/ai-slop-is-fooling-advertisers-verification-tools/' },
@@ -486,5 +691,21 @@ export const SOURCES_LIST = [
   { id: 25, category: 'Regulation', date: 'Feb 10, 2026', label: 'MeitY, Government of India — IT (Intermediary Guidelines & Digital Media Ethics Code) Amendment Rules, 2026', url: 'https://www.meity.gov.in/static/uploads/2025/10/065b6deb585441b5ccdf8be42502a49c.pdf' },
   { id: 26, category: 'Regulation', date: 'Oct 19, 2026', label: 'Overads — AI-Generated Content Disclosure Rules for Ads (EU, Meta, FTC)', url: 'https://overads.io/blog/ai-generated-ad-disclosure-rules' },
   { id: 27, category: 'Regulation', date: 'Oct 29, 2026', label: 'Genly — AI Labels on Ads: What Meta and the EU AI Act Require (2026)', url: 'https://trygenly.io/en/blog/ai-label-ads-meta-ai-act' },
-  { id: 28, category: 'Regulation', date: '2026', label: 'Lume Studio — AI-Generated Ads Disclosure Rules for 2026: EU, US and Platforms', url: 'https://lume-studio.ai/blog/ai-generated-ads-disclosure-rules' }
+  { id: 28, category: 'Regulation', date: '2026', label: 'Lume Studio — AI-Generated Ads Disclosure Rules for 2026: EU, US and Platforms', url: 'https://lume-studio.ai/blog/ai-generated-ads-disclosure-rules' },
+  { id: 29, category: 'Market', date: 'Dec 2, 2026', label: 'Dentsu — Global Ad Market Set To Outperform: +6.3% to $1.16 Trillion in 2027', url: 'https://www.dentsu.com/news-releases/global-ad-market-set-to-outperform-as-growth-forecast-to-surge-to-6-3-percent-in-2027' },
+  { id: 30, category: 'Market', date: 'Dec 7, 2026', label: 'WPP Media — This Year Next Year 2026 End-of-Year Global Ad Growth Forecast (+11% / +8.5%)', url: 'https://www.wppmedia.com/news/report-this-year-next-year-end-of-year-2026' },
+  { id: 31, category: 'Market', date: 'Dec 7, 2026', label: 'Search Engine Land — AI Answer Ads Forecast to Double to $22.9B in 2027 (WPP Media)', url: 'https://searchengineland.com/ai-answer-ads-forecast-double-2027-503872' },
+  { id: 32, category: 'Market', date: 'Dec 8, 2026', label: 'ET BrandEquity / WPP Media — India’s Ad Market to Grow 13.4% to $26B in 2027', url: 'https://brandequity.economictimes.indiatimes.com/news/research/advertising/indias-ad-market-to-grow-13-4-to-26-billion-in-2027-social-and-retail-media-lead-growth-wpp-media-tyny-report/136515315' },
+  { id: 33, category: 'Market', date: 'Dec 8, 2026', label: 'exchange4media — Why WPP Media Sees $26B in India While Dentsu Estimates $14.5B', url: 'https://www.exchange4media.com/advertising-news/why-wpp-media-sees-a-26-billion-ad-market-in-india-while-dentsu-estimates-145-billion-161090.html' },
+  { id: 34, category: 'Market', date: 'Dec 13, 2026', label: 'MaxLeadz / dentsu-e4m — India Digital Advertising Statistics 2026 (₹71,621 Cr → ₹98,034 Cr)', url: 'https://www.maxleadz.in/blog/india-digital-advertising-statistics-2026' },
+  { id: 35, category: 'Market', date: 'May 5, 2026', label: 'IAB — U.S. Digital Video Ad Spend to Surpass $80B in 2026', url: 'https://www.iab.com/news/u-s-digital-video-ad-spend-to-surpass-80b-in-2026/' },
+  { id: 36, category: 'Market', date: 'Nov 10, 2026', label: 'IAB — The Creator Economy’s Next Chapter ($44B Forecast in 2026)', url: 'https://www.iab.com/insights/the-creator-economys-next-chapter/' },
+  { id: 37, category: 'Market', date: 'Dec 9, 2026', label: 'StackAdapt / eMarketer — Connected TV Statistics: $34.87B Programmatic CTV in 2026', url: 'https://www.stackadapt.com/resources/blog/connected-tv-stats' },
+  { id: 38, category: 'Cost Benchmark', date: 'Sep 16, 2026', label: 'WordStream / LocaliQ — Google Ads Benchmarks 2026 (6.64% CTR, $5.42 CPC, 8.18% CVR, $66.69 CPL)', url: 'https://www.wordstream.com/blog/2026-google-ads-benchmarks' },
+  { id: 39, category: 'Cost Benchmark', date: 'Nov 25, 2026', label: 'Balistro / Triple Whale / Kiin — Ad Cost Benchmarks 2026 (Meta, TikTok, LinkedIn, Google)', url: 'https://www.balistro.com/benchmarks' },
+  { id: 40, category: 'Cost Benchmark', date: 'Dec 18, 2026', label: 'Buzzlab / Superads — Meta Ads Benchmarks 2026, Global and India', url: 'https://www.buzzlab.in/post/meta-ads-benchmarks' },
+  { id: 41, category: 'Cost Benchmark', date: 'Nov 15, 2026', label: 'Sellrbox Research — Amazon Advertising Statistics 2026 (CPC, ACoS, CVR)', url: 'https://sellrbox.com/research/amazon-advertising-benchmarks/statistics' },
+  { id: 42, category: 'Privacy & Tech', date: 'Dec 17, 2026', label: 'Google Privacy Sandbox — Third-Party Cookies & Deprecated APIs Status', url: 'https://privacysandbox.google.com/cookies' },
+  { id: 43, category: 'Privacy & Tech', date: 'Mar 19, 2026', label: 'Backlinko / GWI — Ad Blocker Usage and Demographic Statistics 2026 (1.77B Users / 29.5%)', url: 'https://backlinko.com/ad-blockers-users' },
+  { id: 44, category: 'Security & Official', date: 'Nov 2, 2026', label: 'Imperva — Bad Bot Report 2026 (53% Automated, 40% Bad Bots, 47% Human, 25M/day AI Attacks)', url: 'https://www.imperva.com/bad-bot-report/' }
 ];

@@ -1,19 +1,24 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  ArrowUpDown,
-  CheckSquare,
-  ChevronDown,
-  ChevronUp,
-  ExternalLink,
-  RotateCcw,
-  Square
-} from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { AdSlot } from '../components/AdSlot';
 import {
-  AD_GLOSSARY,
+  ComplianceChecklist,
+  CountriesBenchmark,
+  GlossaryExplorer,
+  PlatformsComparison,
+  RpmCalculator,
+  RtbPipeline
+} from '../components/research/ResearchTools';
+import {
+  AdCostsBenchmarksSection,
+  BeginnerStartHere,
+  MarketAndIndiaSnapshot,
+  PrivacyBotsAdblockSection,
+  ResearchFaqSection
+} from '../components/research/ResearchEasyGuides';
+import {
   AI_SLOP_BENCHMARK_ROWS,
   AI_SLOP_PARAGRAPHS,
-  COMPLIANCE_CHECKLIST,
   CONSUMER_TRUST_METRICS,
   COUNTRIES,
   FIGHT_SLOP_PARAGRAPHS,
@@ -26,29 +31,17 @@ import {
   REGULATION_TIMELINE_2026,
   REPORT_METADATA,
   RESEARCH_KEY_HIGHLIGHTS,
-  RTB_STEPS,
   SLOP_VS_CLEAN_METRICS,
   SOURCES_LIST,
   SUPPLY_CHAIN_FLOW
 } from '../data/researchData';
 import { DEFAULT_SETTINGS } from '../../shared/siteConfig.js';
 
-const CALC_PLATFORMS = [
-  { name: 'Google AdSense', mult: 0.72 },
-  { name: 'Ezoic / Mid-Tier Wrapper', mult: 0.95 },
-  { name: 'Mediavine / Raptive', mult: 1.45 },
-  { name: 'GAM + Prebid Header Bidding', mult: 1.35 },
-  { name: 'Direct Deals + Paragraph Stack', mult: 1.6 }
-];
-
-const CALC_FORMATS = [
-  { name: 'Balanced Display + Native', mult: 1.0 },
-  { name: 'High-Viewability Paragraph Stack', mult: 1.22 },
-  { name: 'Display + Outstream Video', mult: 1.5 },
-  { name: 'Smartlink / Popunder Heavy', mult: 0.9 }
-];
-
 const SECTION_TABS = [
+  { id: 'start-here', label: 'Start Here' },
+  { id: 'market-2027', label: '2027 Market & India' },
+  { id: 'ad-costs', label: 'Ad Costs' },
+  { id: 'privacy-bots', label: 'Cookies & Bots' },
   { id: 'ai-slop', label: 'AI Slop & Facts' },
   { id: 'how-ads-work', label: 'How Ads Work' },
   { id: 'regulations', label: '2026 Laws' },
@@ -58,6 +51,7 @@ const SECTION_TABS = [
   { id: 'countries', label: `${COUNTRIES.length} Countries` },
   { id: 'niches-formats', label: 'Niches & Formats' },
   { id: 'playbook', label: 'Playbook' },
+  { id: 'faq', label: 'FAQ' },
   { id: 'sources', label: `${SOURCES_LIST.length} Sources` }
 ];
 
@@ -78,15 +72,7 @@ export function ResearchesPage({ snapshot, globalPointer, settings: propSettings
   const showAds = cfg.showResearchAds !== false && cfg.showParagraphAds !== false;
   const freq = Math.max(1, Number(cfg.paragraphFrequency) || 1);
 
-  const [activeSection, setActiveSection] = useState('ai-slop');
-  const [activeStep, setActiveStep] = useState(0);
-  const [glossaryQuery, setGlossaryQuery] = useState('');
-  const [glossaryCategory, setGlossaryCategory] = useState('All');
-  const [platformType, setPlatformType] = useState('All');
-  const [expandedPlatform, setExpandedPlatform] = useState(null);
-  const [tierFilter, setTierFilter] = useState('All Tiers');
-  const [countrySearch, setCountrySearch] = useState('');
-  const [countrySort, setCountrySort] = useState('desc');
+  const [activeSection, setActiveSection] = useState('start-here');
   const [sourceCategory, setSourceCategory] = useState('All');
   const [checkedItems, setCheckedItems] = useState(readSavedChecklist);
 
@@ -141,45 +127,6 @@ export function ResearchesPage({ snapshot, globalPointer, settings: propSettings
     );
   };
 
-  const glossaryCategories = useMemo(
-    () => ['All', ...Array.from(new Set(AD_GLOSSARY.map((g) => g.category))).sort()],
-    []
-  );
-
-  const filteredGlossary = useMemo(() => {
-    const q = glossaryQuery.trim().toLowerCase();
-    return AD_GLOSSARY.filter((g) => glossaryCategory === 'All' || g.category === glossaryCategory).filter((g) => {
-      if (!q) return true;
-      return (
-        g.term.toLowerCase().includes(q) ||
-        g.def.toLowerCase().includes(q) ||
-        g.category.toLowerCase().includes(q)
-      );
-    });
-  }, [glossaryQuery, glossaryCategory]);
-
-  const platformTypes = useMemo(
-    () => ['All', ...Array.from(new Set(PLATFORMS.map((p) => p.type)))],
-    []
-  );
-  const filteredPlatforms = useMemo(
-    () => (platformType === 'All' ? PLATFORMS : PLATFORMS.filter((p) => p.type === platformType)),
-    [platformType]
-  );
-
-  const maxRpm = useMemo(() => Math.max(1, ...COUNTRIES.map((c) => c.displayRpm[1])), []);
-
-  const filteredCountries = useMemo(() => {
-    const q = countrySearch.trim().toLowerCase();
-    return COUNTRIES.filter((c) => (tierFilter === 'All Tiers' ? true : c.tier === tierFilter))
-      .filter((c) => (!q ? true : c.country.toLowerCase().includes(q) || c.note.toLowerCase().includes(q)))
-      .sort((a, b) =>
-        countrySort === 'desc'
-          ? b.displayRpm[1] - a.displayRpm[1] || b.displayRpm[0] - a.displayRpm[0]
-          : a.displayRpm[1] - b.displayRpm[1] || a.displayRpm[0] - b.displayRpm[0]
-      );
-  }, [tierFilter, countrySearch, countrySort]);
-
   const sourceCategories = useMemo(
     () => ['All', ...Array.from(new Set(SOURCES_LIST.map((s) => s.category))).sort()],
     []
@@ -188,29 +135,6 @@ export function ResearchesPage({ snapshot, globalPointer, settings: propSettings
     () => (sourceCategory === 'All' ? SOURCES_LIST : SOURCES_LIST.filter((s) => s.category === sourceCategory)),
     [sourceCategory]
   );
-
-  const estimate = useMemo(() => {
-    const countryObj = COUNTRIES.find((c) => c.country === calcCountry) || COUNTRIES[0];
-    const nicheObj = NICHES.find((n) => n.name === calcNiche) || NICHES[0];
-    const platMult = CALC_PLATFORMS.find((p) => p.name === calcPlatform)?.mult || 1.0;
-    const fmtMult = CALC_FORMATS.find((f) => f.name === calcFormat)?.mult || 1.0;
-    const rpmLow = countryObj.displayRpm[0] * nicheObj.mult * platMult * fmtMult;
-    const rpmHigh = countryObj.displayRpm[1] * nicheObj.mult * platMult * fmtMult;
-    const parsedPv = Math.max(0, Number.parseFloat(String(calcPageviews)) || 0);
-    const pv = parsedPv / 1000;
-    return {
-      rpmLow,
-      rpmHigh,
-      revLow: pv * rpmLow,
-      revHigh: pv * rpmHigh,
-      annualLow: pv * rpmLow * 12,
-      annualHigh: pv * rpmHigh * 12,
-      nicheMult: nicheObj.mult
-    };
-  }, [calcCountry, calcPageviews, calcNiche, calcPlatform, calcFormat]);
-
-  const completedChecks = COMPLIANCE_CHECKLIST.filter((c) => checkedItems[c.id]).length;
-  const checklistPct = Math.round((completedChecks / COMPLIANCE_CHECKLIST.length) * 100);
 
   const applyNicheToCalc = (nicheName) => {
     setCalcNiche(nicheName);
@@ -222,7 +146,7 @@ export function ResearchesPage({ snapshot, globalPointer, settings: propSettings
       <section className="hero">
         <div className="container">
           <div className="hero-eyebrow">
-            Page 2 of 3 · {REPORT_METADATA.edition} · {REPORT_METADATA.totalSources} Verified Sources
+            Page 2 of 4 · {REPORT_METADATA.edition} · {REPORT_METADATA.totalSources} Verified Sources
           </div>
           <h1>Ad's Research: AI Slop, how ad companies work, and global monetization.</h1>
           <p className="hero-lead">
@@ -258,6 +182,11 @@ export function ResearchesPage({ snapshot, globalPointer, settings: propSettings
           ))}
         </div>
       </nav>
+
+      <BeginnerStartHere maybeRenderSlot={maybeRenderSlot} />
+      <MarketAndIndiaSnapshot maybeRenderSlot={maybeRenderSlot} />
+      <AdCostsBenchmarksSection maybeRenderSlot={maybeRenderSlot} />
+      <PrivacyBotsAdblockSection maybeRenderSlot={maybeRenderSlot} />
 
       {/* AI Slop & Verified Facts */}
       <section className="section" id="ai-slop">
@@ -403,73 +332,8 @@ export function ResearchesPage({ snapshot, globalPointer, settings: propSettings
             ))}
           </div>
 
-          <h3>Interactive 6-stage Real-Time Bidding (RTB) pipeline</h3>
-          <div className="pipeline-steps" role="tablist" aria-label="RTB auction stages">
-            {RTB_STEPS.map((st, idx) => (
-              <button
-                key={st.step}
-                type="button"
-                role="tab"
-                aria-selected={activeStep === idx}
-                className={`pipeline-btn ${activeStep === idx ? 'active' : ''}`}
-                onClick={() => setActiveStep(idx)}
-              >
-                <span className="pipeline-num">{st.step} · {st.timing}</span>
-                <span className="pipeline-title">{st.title}</span>
-              </button>
-            ))}
-          </div>
-          <div className="card" role="tabpanel" style={{ marginBottom: '28px' }}>
-            <div className="section-kicker">
-              {RTB_STEPS[activeStep].step} · {RTB_STEPS[activeStep].party} · {RTB_STEPS[activeStep].timing}
-            </div>
-            <h3 style={{ marginBottom: '6px' }}>{RTB_STEPS[activeStep].title}</h3>
-            <p style={{ margin: 0 }}>{RTB_STEPS[activeStep].summary}</p>
-          </div>
-
-          <div className="toolbar">
-            <h3 style={{ margin: 0 }}>Essential ad-tech glossary ({filteredGlossary.length}/{AD_GLOSSARY.length})</h3>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-              <input
-                type="search"
-                className="input input-sm"
-                style={{ maxWidth: '240px' }}
-                placeholder="Filter glossary terms..."
-                aria-label="Filter glossary terms"
-                value={glossaryQuery}
-                onChange={(e) => setGlossaryQuery(e.target.value)}
-              />
-            </div>
-          </div>
-          <div className="chip-row" style={{ marginBottom: '14px' }}>
-            {glossaryCategories.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                className={`chip ${glossaryCategory === cat ? 'active' : ''}`}
-                onClick={() => setGlossaryCategory(cat)}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
-          {filteredGlossary.length === 0 ? (
-            <div className="empty-state">
-              No glossary terms match “{glossaryQuery}”.
-            </div>
-          ) : (
-            <div className="cards-grid-2">
-              {filteredGlossary.map((g) => (
-                <div key={g.term} className="card" style={{ padding: '14px 16px' }}>
-                  <div className="label-row" style={{ marginBottom: '4px' }}>
-                    <strong>{g.term}</strong>
-                    <span className="slot-hint mono">{g.category}</span>
-                  </div>
-                  <p style={{ margin: 0, fontSize: '0.88rem' }}>{g.def}</p>
-                </div>
-              ))}
-            </div>
-          )}
+          <RtbPipeline />
+          <GlossaryExplorer />
         </div>
       </section>
 
@@ -479,6 +343,16 @@ export function ResearchesPage({ snapshot, globalPointer, settings: propSettings
           <div className="section-header">
             <div className="section-kicker">Disclosure &amp; Compliance</div>
             <h2>2026 Laws &amp; Platform AI Disclosure Timeline</h2>
+          </div>
+          <div className="editorial-flow" style={{ marginBottom: '20px' }}>
+            <div className="editorial-pair">
+              <p className="editorial-paragraph">
+                Governments and major platforms tightened AI-generated ad labeling, consent rules, and
+                brand-safety verification throughout 2026. Following these rules protects your domain
+                and payout accounts from sudden policy suspensions.
+              </p>
+              {maybeRenderSlot()}
+            </div>
           </div>
           <div className="cards-grid-2">
             {REGULATION_TIMELINE_2026.map((reg, idx) => (
@@ -515,47 +389,7 @@ export function ResearchesPage({ snapshot, globalPointer, settings: propSettings
             ))}
           </div>
 
-          <div className="card">
-            <div className="toolbar" style={{ marginBottom: '10px' }}>
-              <div>
-                <h3 style={{ margin: 0 }}>Interactive 6-point compliance checklist</h3>
-                <span className="slot-hint">Progress saves automatically on this device</span>
-              </div>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                <span className="format-badge">{completedChecks}/{COMPLIANCE_CHECKLIST.length} ({checklistPct}%)</span>
-                {completedChecks > 0 ? (
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-ghost"
-                    onClick={() => setCheckedItems({})}
-                  >
-                    <RotateCcw size={13} /> Reset
-                  </button>
-                ) : null}
-              </div>
-            </div>
-            <div className="bar-track" style={{ height: '8px', marginBottom: '14px' }}>
-              <div className="bar-fill" style={{ width: `${checklistPct}%` }} />
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {COMPLIANCE_CHECKLIST.map((item) => {
-                const checked = Boolean(checkedItems[item.id]);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={checked}
-                    className={`btn checklist-item ${checked ? 'is-checked' : ''}`}
-                    onClick={() => setCheckedItems((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}
-                  >
-                    {checked ? <CheckSquare size={16} color="var(--accent)" /> : <Square size={16} />}
-                    <span className="slot-tag slot-tag-neutral">{item.group}</span>
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <ComplianceChecklist checkedItems={checkedItems} setCheckedItems={setCheckedItems} />
         </div>
       </section>
 
@@ -566,75 +400,28 @@ export function ResearchesPage({ snapshot, globalPointer, settings: propSettings
             <div className="section-kicker">Interactive Model</div>
             <h2>Publisher RPM &amp; monthly revenue estimator</h2>
           </div>
-          <div className="calc-grid">
-            <div className="card field-grid">
-              <div className="field">
-                <label htmlFor="c-country">Primary Audience Country</label>
-                <select id="c-country" className="select" value={calcCountry} onChange={(e) => setCalcCountry(e.target.value)}>
-                  {COUNTRIES.map((c) => <option key={c.country} value={c.country}>{c.country} ({c.tier})</option>)}
-                </select>
-              </div>
-              <div className="field">
-                <label htmlFor="c-pv">Monthly Pageviews</label>
-                <input
-                  id="c-pv"
-                  type="number"
-                  min="0"
-                  step="1000"
-                  className="input"
-                  value={calcPageviews}
-                  onChange={(e) => setCalcPageviews(e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="c-niche">Content Niche ({NICHES.length} synced verticals)</label>
-                <select id="c-niche" className="select" value={calcNiche} onChange={(e) => setCalcNiche(e.target.value)}>
-                  {NICHES.map((n) => (
-                    <option key={n.name} value={n.name}>{n.name} ({n.mult}×)</option>
-                  ))}
-                </select>
-              </div>
-              <div className="field">
-                <label htmlFor="c-plat">Ad Stack / Network</label>
-                <select id="c-plat" className="select" value={calcPlatform} onChange={(e) => setCalcPlatform(e.target.value)}>
-                  {CALC_PLATFORMS.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
-                </select>
-              </div>
-              <div className="field" style={{ gridColumn: '1 / -1' }}>
-                <label htmlFor="c-fmt">Format Strategy</label>
-                <select id="c-fmt" className="select" value={calcFormat} onChange={(e) => setCalcFormat(e.target.value)}>
-                  {CALC_FORMATS.map((f) => <option key={f.name} value={f.name}>{f.name}</option>)}
-                </select>
-              </div>
-            </div>
-
-            <div className="calc-result" aria-live="polite">
-              <div>
-                <div className="label">Estimated Monthly Earnings</div>
-                <div className="big">
-                  ${Math.round(estimate.revLow).toLocaleString()}–${Math.round(estimate.revHigh).toLocaleString()}
-                </div>
-              </div>
-              <div className="calc-substats">
-                <div>
-                  <div className="label">Effective Blended RPM</div>
-                  <div className="calc-subval">
-                    ${estimate.rpmLow.toFixed(2)}–${estimate.rpmHigh.toFixed(2)}
-                  </div>
-                </div>
-                <div>
-                  <div className="label">Annualized Run-Rate</div>
-                  <div className="calc-subval">
-                    ${Math.round(estimate.annualLow).toLocaleString()}–${Math.round(estimate.annualHigh).toLocaleString()}
-                  </div>
-                </div>
-              </div>
-              <p>
-                Illustrative 2026 range (niche multiplier: {estimate.nicheMult}×). Actual RPM depends
-                on seasonality, viewability, fill rate, and advertiser demand.
+          <div className="editorial-flow" style={{ marginBottom: '18px' }}>
+            <div className="editorial-pair">
+              <p className="editorial-paragraph">
+                Plug in your monthly pageviews, audience country, niche, platform, and format to
+                preview realistic revenue ranges—then subtract hosting, tools, and taxes to get real
+                net profit (remember: at Jan 1, 2027 close, <strong>$1 ≈ ₹93.53 INR</strong>).
               </p>
+              {maybeRenderSlot()}
             </div>
           </div>
+          <RpmCalculator
+            calcCountry={calcCountry}
+            setCalcCountry={setCalcCountry}
+            calcPageviews={calcPageviews}
+            setCalcPageviews={setCalcPageviews}
+            calcNiche={calcNiche}
+            setCalcNiche={setCalcNiche}
+            calcPlatform={calcPlatform}
+            setCalcPlatform={setCalcPlatform}
+            calcFormat={calcFormat}
+            setCalcFormat={setCalcFormat}
+          />
         </div>
       </section>
 
@@ -645,70 +432,17 @@ export function ResearchesPage({ snapshot, globalPointer, settings: propSettings
             <div className="section-kicker">Network Comparison</div>
             <h2>{PLATFORMS.length} major ad platforms &amp; monetization networks</h2>
           </div>
-          <div className="chip-row" style={{ marginBottom: '16px' }}>
-            {platformTypes.map((t) => (
-              <button
-                key={t}
-                type="button"
-                className={`chip ${platformType === t ? 'active' : ''}`}
-                onClick={() => setPlatformType(t)}
-              >
-                {t}
-              </button>
-            ))}
+          <div className="editorial-flow" style={{ marginBottom: '18px' }}>
+            <div className="editorial-pair">
+              <p className="editorial-paragraph">
+                Compare typical publisher RPMs, entry bars, and payout schedules side by side. For
+                full step-by-step requirements, company profits, and Easy → High comparisons across
+                22 ad companies, open the dedicated <strong>Ad’s Companies</strong> page too.
+              </p>
+              {maybeRenderSlot()}
+            </div>
           </div>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Platform</th>
-                  <th>Type</th>
-                  <th>Min Traffic</th>
-                  <th>Rev Share</th>
-                  <th>Approval</th>
-                  <th><span className="sr-only">Expand details</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredPlatforms.map((p) => {
-                  const open = expandedPlatform === p.name;
-                  return (
-                    <React.Fragment key={p.name}>
-                      <tr className="clickable" onClick={() => setExpandedPlatform(open ? null : p.name)}>
-                        <td><strong>{p.name}</strong></td>
-                        <td><span className="slot-tag slot-tag-neutral">{p.type}</span></td>
-                        <td>{p.minTraffic}</td>
-                        <td className="mono">{p.revShare}</td>
-                        <td>{p.approval}</td>
-                        <td>
-                          <button
-                            type="button"
-                            className="inline-icon-btn"
-                            aria-expanded={open}
-                            aria-label={open ? `Collapse ${p.name} details` : `Expand ${p.name} details`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setExpandedPlatform(open ? null : p.name);
-                            }}
-                          >
-                            {open ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-                          </button>
-                        </td>
-                      </tr>
-                      {open ? (
-                        <tr>
-                          <td colSpan="6" style={{ background: 'var(--bg)' }}>
-                            <strong>Strengths:</strong> {p.pros} <br />
-                            <strong>Trade-offs:</strong> {p.tradeoffs}
-                          </td>
-                        </tr>
-                      ) : null}
-                    </React.Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <PlatformsComparison />
         </div>
       </section>
 
@@ -719,90 +453,17 @@ export function ResearchesPage({ snapshot, globalPointer, settings: propSettings
             <div className="section-kicker">Geography Benchmarks</div>
             <h2>{COUNTRIES.length} Tier 1–3 high-earning countries</h2>
           </div>
-          <div className="toolbar">
-            <div className="chip-row">
-              {['All Tiers', 'Tier 1', 'Tier 2', 'Tier 3'].map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  className={`chip ${tierFilter === t ? 'active' : ''}`}
-                  onClick={() => setTierFilter(t)}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              <input
-                type="search"
-                className="input input-sm"
-                placeholder="Search country..."
-                aria-label="Search country"
-                value={countrySearch}
-                onChange={(e) => setCountrySearch(e.target.value)}
-              />
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => setCountrySort((s) => (s === 'desc' ? 'asc' : 'desc'))}
-              >
-                <ArrowUpDown size={13} />
-                RPM {countrySort === 'desc' ? 'High→Low' : 'Low→High'}
-              </button>
+          <div className="editorial-flow" style={{ marginBottom: '18px' }}>
+            <div className="editorial-pair">
+              <p className="editorial-paragraph">
+                Viewer geography drives up to a 10×–30× gap in publisher RPM for the exact same
+                article. Tier 1 English markets (US, UK, Canada, Australia) pay the highest CPMs,
+                while India and Tier-3 regions compensate through huge mobile scale.
+              </p>
+              {maybeRenderSlot()}
             </div>
           </div>
-
-          {filteredCountries.length === 0 ? (
-            <div className="empty-state">
-              No countries match “{countrySearch}”.
-            </div>
-          ) : (
-            <>
-              <div className="card" style={{ marginBottom: '16px' }}>
-                <div className="bar-list">
-                  {filteredCountries.slice(0, 12).map((c) => (
-                    <div key={c.country} className="bar-row">
-                      <span><strong>{c.country}</strong></span>
-                      <div className="bar-track">
-                        <div
-                          className={`bar-fill ${c.tier === 'Tier 2' ? 'bar-fill-tier2' : c.tier === 'Tier 3' ? 'bar-fill-tier3' : ''}`}
-                          style={{ width: `${Math.min(100, (c.displayRpm[1] / maxRpm) * 100)}%` }}
-                        />
-                      </div>
-                      <span className="mono" style={{ textAlign: 'right' }}>
-                        ${c.displayRpm[0]}–${c.displayRpm[1]}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Country</th>
-                      <th>Tier</th>
-                      <th>Display RPM Range</th>
-                      <th>Indicative CPC</th>
-                      <th>Market Note</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredCountries.map((c) => (
-                      <tr key={c.country}>
-                        <td><strong>{c.country}</strong></td>
-                        <td><span className="slot-tag slot-tag-neutral">{c.tier}</span></td>
-                        <td className="mono">${c.displayRpm[0]}–${c.displayRpm[1]}</td>
-                        <td className="mono">{c.cpc}</td>
-                        <td>{c.note}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
+          <CountriesBenchmark />
         </div>
       </section>
 
@@ -837,7 +498,14 @@ export function ResearchesPage({ snapshot, globalPointer, settings: propSettings
                     <tr
                       key={n.name}
                       className="clickable"
+                      tabIndex={0}
                       onClick={() => applyNicheToCalc(n.name)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          applyNicheToCalc(n.name);
+                        }
+                      }}
                       title="Click to test in RPM Calculator"
                     >
                       <td><strong>{n.name}</strong></td>
@@ -891,8 +559,14 @@ export function ResearchesPage({ snapshot, globalPointer, settings: propSettings
               </div>
             ))}
           </div>
+        </div>
+      </section>
 
-          <div className="card" id="sources" style={{ marginTop: '28px' }}>
+      <ResearchFaqSection maybeRenderSlot={maybeRenderSlot} />
+
+      <section className="section anchor-target" id="sources">
+        <div className="container">
+          <div className="card">
             <div className="toolbar" style={{ marginBottom: '12px' }}>
               <h3 style={{ margin: 0 }}>
                 Verified Sources &amp; References ({filteredSources.length}/{SOURCES_LIST.length})
@@ -910,11 +584,16 @@ export function ResearchesPage({ snapshot, globalPointer, settings: propSettings
                 </button>
               ))}
             </div>
-            <p className="slot-hint">
-              Benchmark RPM/CPC ranges for countries, platforms, and formats are illustrative 2026
-              industry ranges. All AI slop, market-share, transparency, survey, and regulatory
-              figures come from the primary/published sources below:
-            </p>
+            <div className="editorial-flow" style={{ marginBottom: '14px' }}>
+              <div className="editorial-pair">
+                <p className="slot-hint" style={{ margin: 0 }}>
+                  Benchmark RPM/CPC ranges for countries, platforms, and formats are illustrative
+                  2026–2027 industry ranges. All AI slop, market-share, transparency, survey, and
+                  regulatory figures come from the primary/published sources below:
+                </p>
+                {maybeRenderSlot()}
+              </div>
+            </div>
             <ol className="sources-list">
               {filteredSources.map((src) => (
                 <li key={src.url} value={src.id}>

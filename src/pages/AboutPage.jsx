@@ -1,9 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, RefreshCw } from 'lucide-react';
 import { AdSlot } from '../components/AdSlot';
 import { ABOUT_PARAGRAPHS, BRAND_SYSTEM, REPORT_METADATA } from '../data/researchData';
 import { FORMAT_META, detectAdFormat } from '../utils/adFormats';
 import { DEFAULT_SETTINGS, SITE_CONFIG } from '../../shared/siteConfig.js';
+
+const FORMAT_SAMPLES = [
+  'https://example.com/banner-728x90-promo',
+  'https://example.com/rectangle-300x250',
+  'https://example.com/halfpage-300x600-sidebar',
+  'https://example.com/video-outstream.mp4',
+  'https://example.com/interstitial-fullscreen',
+  'https://example.com/native-infeed-sponsor'
+];
 
 export function AboutPage({ snapshot, globalPointer, settings: propSettings, onNavigate }) {
   const ads = snapshot?.ads || [];
@@ -12,22 +21,44 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
   const showAds = cfg.showAboutAds !== false && cfg.showParagraphAds !== false;
 
   const [demoStep, setDemoStep] = useState(0);
-  const [testInput, setTestInput] = useState('https://example.com/banner-728x90-promo');
+  const [testInput, setTestInput] = useState(FORMAT_SAMPLES[0]);
   const [previewFeed, setPreviewFeed] = useState({ path: null, content: '', loading: false, error: false });
   const [copiedPath, setCopiedPath] = useState('');
   const [copyError, setCopyError] = useState('');
+
+  const feedAbortRef = useRef(null);
+  const copyTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    feedAbortRef.current?.abort();
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+  }, []);
 
   const demoDetected = detectAdFormat({ url: testInput, raw: testInput });
   const demoMeta = FORMAT_META[demoDetected.format] || FORMAT_META.smartlink;
 
   const loadFeed = async (feedPath) => {
+    feedAbortRef.current?.abort();
+    const controller = new AbortController();
+    feedAbortRef.current = controller;
+
     setPreviewFeed({ path: feedPath, content: 'Loading live feed…', loading: true, error: false });
     try {
-      const res = await fetch(feedPath);
+      const res = await fetch(feedPath, { signal: controller.signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const text = await res.text();
-      setPreviewFeed({ path: feedPath, content: text, loading: false, error: false });
+      const contentType = res.headers.get('content-type') || '';
+      const rawText = await res.text();
+      let formatted = rawText;
+      if (contentType.includes('application/json') || feedPath.endsWith('.json')) {
+        try {
+          formatted = JSON.stringify(JSON.parse(rawText), null, 2);
+        } catch {
+          formatted = rawText;
+        }
+      }
+      setPreviewFeed({ path: feedPath, content: formatted, loading: false, error: false });
     } catch (err) {
+      if (err?.name === 'AbortError') return;
       setPreviewFeed({
         path: feedPath,
         content: `Unable to load feed: ${err.message}`,
@@ -45,7 +76,8 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
       }
       await navigator.clipboard.writeText(`${window.location.origin}${feedPath}`);
       setCopiedPath(feedPath);
-      setTimeout(() => setCopiedPath(''), 1800);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedPath(''), 1800);
     } catch {
       setCopyError(`Copy manually: ${window.location.origin}${feedPath}`);
     }
@@ -56,12 +88,12 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
       <section className="hero">
         <div className="container">
           <div className="hero-eyebrow">
-            Page 3 of 3 · About “{cfg.siteName || 'ads'}” &amp; Brand System
+            Page 4 of 4 · About “{cfg.siteName || 'ads'}” &amp; Brand System
           </div>
           <h1>About this open advertising stack and cyclic paragraph engine.</h1>
           <p className="hero-lead">
             Learn why this website exists, how unlimited ads rotate evenly between every paragraph
-            across all three public pages, and how crawlers and AI agents access{' '}
+            across all four public pages, and how crawlers and AI agents access{' '}
             {SITE_CONFIG.openFeeds.length} open feeds alongside {REPORT_METADATA.totalSources} verified
             sources.
           </p>
@@ -71,6 +103,9 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
             </button>
             <button type="button" className="btn" onClick={() => onNavigate('/researches')}>
               Open Ad's Research
+            </button>
+            <button type="button" className="btn" onClick={() => onNavigate('/companies')}>
+              Browse Ad's Companies
             </button>
             <a href="#feeds" className="btn btn-ghost">
               Jump to Open Feeds →
@@ -108,7 +143,18 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
           <div className="section-header">
             <div className="section-kicker">Identity &amp; Logos</div>
             <h2>Visual brand system &amp; downloadable marks</h2>
-            <p>Crisp vector marks and palette tokens used across web icons, social previews, and feeds.</p>
+          </div>
+
+          <div className="editorial-flow" style={{ marginBottom: '18px' }}>
+            <div className="editorial-pair">
+              <p className="editorial-paragraph">
+                Crisp vector marks and warm editorial palette tokens used across web icons, loading
+                placeholders, social previews, and open feeds.
+              </p>
+              {showAds ? (
+                <AdSlot slotNumber={ABOUT_PARAGRAPHS.length + 1} ads={ads} globalPointer={globalPointer} settings={cfg} compact />
+              ) : null}
+            </div>
           </div>
 
           <div className="cards-grid-2" style={{ marginBottom: '18px' }}>
@@ -191,7 +237,7 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
               Paste any ad URL, dimension string (e.g. <code>300x250</code>, <code>160x600</code>),
               or keyword (<code>interstitial</code>, <code>video</code>, <code>popup</code>).
             </p>
-            <div className="field" style={{ marginBottom: '12px' }}>
+            <div className="field" style={{ marginBottom: '10px' }}>
               <label htmlFor="fmt-test-input">Test URL or tag hint</label>
               <input
                 id="fmt-test-input"
@@ -200,6 +246,21 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
                 value={testInput}
                 onChange={(e) => setTestInput(e.target.value)}
               />
+            </div>
+            <div className="chip-row" style={{ marginBottom: '12px' }}>
+              {FORMAT_SAMPLES.map((sample) => {
+                const slug = sample.split('/').pop();
+                return (
+                  <button
+                    key={sample}
+                    type="button"
+                    className={`chip ${testInput === sample ? 'active' : ''}`}
+                    onClick={() => setTestInput(sample)}
+                  >
+                    {slug}
+                  </button>
+                );
+              })}
             </div>
             <div className="detector-output" aria-live="polite">
               <span className="format-badge">Detected: {demoMeta.label}</span>
@@ -214,9 +275,19 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
           <div className="section-header">
             <div className="section-kicker">Open Access (Bots &amp; AI Agents)</div>
             <h2>Public machine-readable feeds</h2>
-            <p>
-              All {SITE_CONFIG.openFeeds.length} endpoints below are permanently open with wildcard CORS and zero CAPTCHA gates.
-            </p>
+          </div>
+
+          <div className="editorial-flow" style={{ marginBottom: '18px' }}>
+            <div className="editorial-pair">
+              <p className="editorial-paragraph">
+                All {SITE_CONFIG.openFeeds.length} endpoints below are permanently open with wildcard
+                CORS and zero CAPTCHA gates—so search crawlers, AI agents, and developers can read
+                live rotating stacks, research data, and ad company profits directly.
+              </p>
+              {showAds ? (
+                <AdSlot slotNumber={ABOUT_PARAGRAPHS.length + 2} ads={ads} globalPointer={globalPointer} settings={cfg} compact />
+              ) : null}
+            </div>
           </div>
 
           {copyError ? (
@@ -225,7 +296,7 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
             </div>
           ) : null}
 
-          <div className="cards-grid-3" style={{ marginBottom: '18px' }}>
+          <div className="cards-grid-auto" style={{ marginBottom: '18px' }}>
             {SITE_CONFIG.openFeeds.map((feed) => (
               <div key={feed.path} className="card feed-card">
                 <div className="label-row" style={{ marginBottom: '4px' }}>
@@ -276,7 +347,7 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
 
           {showAds ? (
             <div style={{ marginTop: '24px' }}>
-              <AdSlot slotNumber={ABOUT_PARAGRAPHS.length + 1} ads={ads} globalPointer={globalPointer} settings={cfg} compact />
+              <AdSlot slotNumber={ABOUT_PARAGRAPHS.length + 3} ads={ads} globalPointer={globalPointer} settings={cfg} compact />
             </div>
           ) : null}
         </div>

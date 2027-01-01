@@ -1,0 +1,271 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { isAuthorizedAdminEmail, isAuthorizedAdminUser } from '../shared/adminAuth.js';
+import {
+  DEFAULT_SETTINGS,
+  getModifiedSettingKeys,
+  normalizeSettings
+} from '../shared/siteConfig.js';
+import {
+  buildCyclicStream,
+  buildRoundRobinQueue,
+  compareAds,
+  detectAdFormat,
+  filterAdsCollection,
+  normalizeUrlInput,
+  parseSmartPasteDetailed,
+  validateHttpUrl
+} from '../shared/adFormats.js';
+import {
+  buildLiveStackPositionMap,
+  computeAdminStats,
+  parseBulkBlocks,
+  validateAdDraft
+} from '../src/components/admin/adminConstants.js';
+import { createApp } from '../server.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(__dirname, '..');
+
+test('adminAuth requires exact email and emailVerified === true', () => {
+  assert.equal(isAuthorizedAdminEmail('jayshreeganesh.in@gmail.com', true), true);
+  assert.equal(isAuthorizedAdminEmail('JAYSHREEGANESH.IN@GMAIL.COM', true), true);
+  assert.equal(isAuthorizedAdminEmail('jayshreeganesh.in@gmail.com', false), false);
+  assert.equal(isAuthorizedAdminEmail('other@example.com', true), false);
+  assert.equal(isAuthorizedAdminUser({ email: 'jayshreeganesh.in@gmail.com', emailVerified: true }), true);
+  assert.equal(isAuthorizedAdminUser({ email: 'jayshreeganesh.in@gmail.com', emailVerified: false }), false);
+  assert.equal(isAuthorizedAdminUser(null), false);
+});
+
+test('normalizeSettings enforces bounds and permanent locked invariants', () => {
+  const n = normalizeSettings({
+    siteName: '  My Ads  ',
+    autoCycleSeconds: 1,
+    initialSlots: 999,
+    loadMoreStep: -5,
+    paragraphFrequency: 10,
+    maxAdsPerPage: 0,
+    botsAllowed: false,
+    showHeroOnTop: true,
+    showFiltersBar: true,
+    showAdBadges: true,
+    openInNewTab: false,
+    defaultFormat: 'VIDEO'
+  });
+
+  assert.equal(n.siteName, 'My Ads');
+  assert.equal(n.autoCycleSeconds, 3);
+  assert.equal(n.initialSlots, 60);
+  assert.equal(n.loadMoreStep, 3);
+  assert.equal(n.paragraphFrequency, 5);
+  assert.equal(n.maxAdsPerPage, 1);
+  assert.equal(n.botsAllowed, true);
+  assert.equal(n.showHeroOnTop, false);
+  assert.equal(n.showFiltersBar, false);
+  assert.equal(n.showAdBadges, false);
+  assert.equal(n.openInNewTab, true);
+  assert.equal(n.defaultFormat, 'video');
+
+  const modified = getModifiedSettingKeys({ ...DEFAULT_SETTINGS, initialSlots: 24, cardDensity: 'compact' }, DEFAULT_SETTINGS);
+  assert.deepEqual(modified.sort(), ['cardDensity', 'initialSlots']);
+});
+
+test('URL validation suggests https:// prefix and normalizes scheme', () => {
+  const bare = validateHttpUrl('example.com/offer');
+  assert.equal(bare.valid, false);
+  assert.equal(bare.suggestion, 'https://example.com/offer');
+  assert.equal(normalizeUrlInput('HTTPS://Example.com/x'), 'https://Example.com/x');
+  assert.equal(validateHttpUrl('https://example.com/offer').valid, true);
+  assert.equal(validateHttpUrl('javascript:alert(1)').valid, false);
+});
+
+test('detectAdFormat handles units and ignores year pairs like 2025x2026', () => {
+  assert.equal(detectAdFormat({ url: 'https://example.com/banner-728x90.png' }).format, 'banner');
+  assert.equal(detectAdFormat({ url: 'https://example.com/300x250' }).format, 'rectangle');
+  assert.equal(detectAdFormat({ url: 'https://example.com/160x600' }).format, 'skyscraper');
+  assert.equal(detectAdFormat({ url: 'https://example.com/clip.mp4' }).format, 'video');
+  assert.equal(detectAdFormat({ url: 'https://example.com/articles/2025x2026-review' }).format, 'smartlink');
+});
+
+test('parseSmartPasteDetailed parses Markdown, HTML, pipe labels, skips duplicates and enforces cap', () => {
+  const input = [
+    '[Hero Banner](https://example.com/banner-728x90)',
+    '<a href="https://example.com/native-card?a=1&amp;b=2">Native Offer</a>',
+    'Pipe Label | https://example.com/video.mp4',
+    'Duplicate | https://example.com/banner-728x90',
+    'https://example.com/extra-1',
+    'https://example.com/extra-2'
+  ].join('\n');
+
+  const res = parseSmartPasteDetailed(input, { maxLinks: 4, existingUrls: ['https://example.com/extra-2'] });
+  assert.equal(res.links.length, 4);
+  assert.equal(res.links[0].label, 'Hero Banner');
+  assert.equal(res.links[0].format, 'banner');
+  assert.equal(res.links[1].url, 'https://example.com/native-card?a=1&b=2');
+  assert.equal(res.links[2].label, 'Pipe Label');
+  assert.equal(res.links[2].format, 'video');
+  assert.ok(res.duplicatesSkipped >= 2);
+});
+
+test('compareAds, buildRoundRobinQueue, buildCyclicStream, and filterAdsCollection work consistently', () => {
+  const ads = [
+    { id: 'b', title: 'B', category: 'Native', priority: 10, createdAt: 100, status: 'active', links: [{ label: 'N1', url: 'https://b.com/native', format: 'native' }] },
+    { id: 'a', title: 'A', category: 'Display', priority: 20, createdAt: 50, status: 'active', links: [{ label: 'D1', url: 'https://a.com/banner-728x90', format: 'banner' }, { label: 'D2', url: 'https://a.com/rect-300x250', format: 'rectangle' }] }
+  ];
+  const sorted = [...ads].sort(compareAds);
+  assert.equal(sorted[0].id, 'a');
+
+  const queue0 = buildRoundRobinQueue(sorted, 0);
+  const queue1 = buildRoundRobinQueue(sorted, 1);
+  assert.equal(queue0[0].adId, 'a');
+  assert.equal(queue1[0].adId, queue0[1].adId);
+
+  const stream = buildCyclicStream(sorted, 5, 1);
+  assert.equal(stream.length, 5);
+  assert.equal(stream[0].adId, queue1[0].adId);
+
+  const filtered = filterAdsCollection(ads, { format: 'banner', q: '728' });
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].id, 'a');
+});
+
+test('adminConstants validation, bulk parser, stats, and live stack map', () => {
+  const draft = validateAdDraft({
+    paragraph: 'Promo copy',
+    links: [{ label: 'Bad', url: 'example.com/nope', format: 'auto' }]
+  });
+  assert.equal(draft.valid, false);
+  assert.equal(draft.linkIssues[0].suggestion, 'https://example.com/nope');
+
+  const bulk = parseBulkBlocks('First promo paragraph\nBanner Label | https://example.com/banner-728x90\n\nNo url block\n\nSecond copy [Read](https://example.com/native-1)');
+  assert.equal(bulk.validItems.length, 2);
+  assert.equal(bulk.skippedBlocks, 1);
+  assert.equal(bulk.validItems[0].cleanCopy, 'First promo paragraph');
+  assert.equal(bulk.validItems[0].parsedLinks[0].label, 'Banner Label');
+  assert.equal(bulk.validItems[1].cleanCopy, 'Second copy Read');
+
+  const ads = [
+    { id: '1', status: 'active', priority: 20, createdAt: 1, category: 'Display', paragraph: 'ok', cycleCount: 5, links: [{ label: 'L1', url: 'https://x.com/banner-728x90', format: 'banner' }] },
+    { id: '2', status: 'paused', priority: 30, createdAt: 2, category: 'Native', paragraph: 'ok', cycleCount: 2, links: [{ label: 'L2', url: 'https://y.com/native', format: 'native' }] },
+    { id: '3', status: 'active', priority: 10, createdAt: 3, category: 'Display', paragraph: 'ok', cycleCount: 1, links: [{ label: 'L3', url: 'https://z.com/video.mp4', format: 'video' }] }
+  ];
+  const stats = computeAdminStats(ads);
+  assert.equal(stats.activeAds, 2);
+  assert.equal(stats.pausedAds, 1);
+  assert.equal(stats.totalCycles, 8);
+
+  const stackMap = buildLiveStackPositionMap(ads);
+  assert.equal(stackMap.get('1').order, 1);
+  assert.equal(stackMap.get('1').stackSlot, 1);
+  assert.equal(stackMap.get('3').order, 2);
+  assert.equal(stackMap.get('3').stackSlot, 2);
+  assert.equal(stackMap.has('2'), false);
+});
+
+test('Express server endpoints, security headers, ETag, and admin auth guards', async () => {
+  const prevProject = process.env.FIREBASE_PROJECT_ID;
+  const app = createApp({ rootDir });
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const health = await fetch(`${base}/health`);
+    assert.equal(health.status, 200);
+    const healthJson = await health.json();
+    assert.equal(healthJson.ok, true);
+    assert.equal(typeof healthJson.serverTimeMs, 'number');
+
+    const adsRes = await fetch(`${base}/api/public/ads.json`);
+    assert.equal(adsRes.status, 200);
+    assert.equal(adsRes.headers.get('access-control-allow-origin'), '*');
+    const etag = adsRes.headers.get('etag');
+    if (etag) {
+      const cached = await fetch(`${base}/api/public/ads.json`, { headers: { 'If-None-Match': etag } });
+      assert.equal(cached.status, 304);
+    }
+
+    const filteredRes = await fetch(`${base}/api/public/ads.json?limit=5&offset=0&format=banner`);
+    assert.equal(filteredRes.status, 200);
+    const filteredJson = await filteredRes.json();
+    assert.equal(filteredJson.filters.format, 'banner');
+    assert.equal(typeof filteredJson.pagination.hasMore, 'boolean');
+
+    const missingAd = await fetch(`${base}/api/public/ads/does-not-exist.json`);
+    assert.equal(missingAd.status, 404);
+
+    const researchRes = await fetch(`${base}/api/public/research.json`);
+    const research = await researchRes.json();
+    assert.equal(research.sources.length, 44);
+    assert.equal(research.glossary.length, research.metadata.totalGlossaryTerms);
+    assert.ok(Array.isArray(research.beginnerGuideCards) && research.beginnerGuideCards.length === 4);
+    assert.ok(Array.isArray(research.pricingModelsExplained) && research.pricingModelsExplained.length === 4);
+    assert.ok(Array.isArray(research.adCostBenchmarks2026) && research.adCostBenchmarks2026.length === 6);
+    assert.ok(Array.isArray(research.faq) && research.faq.length >= 8);
+    assert.ok(research.indiaAdSnapshot && Array.isArray(research.indiaAdSnapshot.channelSplit));
+    assert.ok(Array.isArray(research.aboutParagraphs) && research.aboutParagraphs.length > 0);
+    assert.ok(research.brandSystem && Array.isArray(research.brandSystem.colors));
+
+    const companiesRes = await fetch(`${base}/api/public/companies.json`);
+    assert.equal(companiesRes.status, 200);
+    assert.equal(companiesRes.headers.get('access-control-allow-origin'), '*');
+    const companiesData = await companiesRes.json();
+    assert.equal(companiesData.companies.length, 22);
+    assert.equal(companiesData.tiers.length, 4);
+    assert.ok(companiesData.companies.some((c) => c.id === 'adsterra' && /TerraAds/i.test(c.aka)));
+    assert.ok(companiesData.companies.some((c) => c.id === 'google-ads' && /\$26\.2B/.test(c.profitWorth)));
+    assert.ok(companiesData.companies.some((c) => c.id === 'google-adsense'));
+    assert.equal(companiesData.sources.length, 27);
+    assert.equal(companiesData.earningsProfitLadder.length, 6);
+    assert.equal(companiesData.easyToHighProfitParagraphs.length, 6);
+    assert.equal(companiesData.profitLeaderboard.length, 10);
+    assert.ok(companiesData.metadata.usdToInrRate > 80);
+
+    const companiesHtml = await fetch(`${base}/companies`);
+    assert.equal(companiesHtml.status, 200);
+    assert.match(await companiesHtml.text(), /Ad's Companies/);
+
+    const companyAlias = await fetch(`${base}/company`, { redirect: 'manual' });
+    assert.equal(companyAlias.status, 301);
+    assert.equal(companyAlias.headers.get('location'), '/companies');
+
+    const metaRes = await fetch(`${base}/api/public/meta.json`);
+    const meta = await metaRes.json();
+    assert.ok(meta.stackModel.supportedQueryFilters.includes('format'));
+    assert.equal(meta.pages.length, 4);
+    assert.ok(meta.botPolicy.companiesJsonFeed.endsWith('/api/public/companies.json'));
+
+    const robots = await fetch(`${base}/robots.txt`);
+    assert.match(await robots.text(), /Disallow:\s*\/admin/);
+
+    const sitemap = await fetch(`${base}/sitemap.xml`);
+    const sitemapText = await sitemap.text();
+    assert.match(sitemapText, /<urlset/);
+    assert.match(sitemapText, /\/companies<\/loc>/);
+
+    const llms = await fetch(`${base}/llms.txt`);
+    assert.equal(llms.status, 200);
+    assert.match(await llms.text(), /Ad's Companies/);
+
+    const aliasRes = await fetch(`${base}/research`, { redirect: 'manual' });
+    assert.equal(aliasRes.status, 301);
+    assert.equal(aliasRes.headers.get('location'), '/researches');
+
+    const diagUnauth = await fetch(`${base}/api/admin/diagnostics`);
+    assert.ok(diagUnauth.status === 401 || diagUnauth.status === 503);
+
+    const flushUnauth = await fetch(`${base}/api/admin/cache/invalidate`, { method: 'POST' });
+    assert.ok(flushUnauth.status === 401 || flushUnauth.status === 503);
+
+    const badApi = await fetch(`${base}/api/unknown`);
+    assert.equal(badApi.status, 404);
+  } finally {
+    process.env.FIREBASE_PROJECT_ID = prevProject;
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

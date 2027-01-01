@@ -3,13 +3,14 @@ import {
   GoogleAuthProvider,
   browserLocalPersistence,
   getAuth,
+  sendEmailVerification,
   setPersistence
 } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
-import { SITE_CONFIG } from '../shared/siteConfig.js';
+import { ADMIN_EMAIL } from '../shared/adminAuth.js';
 
-export const ADMIN_EMAIL = SITE_CONFIG.adminEmail;
+export { ADMIN_EMAIL };
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -41,6 +42,7 @@ export function buildFirestoreErrorInfo(error, operationType, path = null) {
   const u = auth.currentUser;
   return {
     error: error instanceof Error ? error.message : String(error),
+    code: error?.code ?? null,
     operationType,
     path,
     authInfo: {
@@ -69,6 +71,41 @@ export function handleFirestoreError(error, operationType, path = null) {
   throw new Error(JSON.stringify(errInfo));
 }
 
+export function formatFirestoreError(error) {
+  const code = error?.code || '';
+  const msg = error?.message || String(error || 'Firestore request failed.');
+  if (code === 'permission-denied' || /Missing or insufficient permissions/i.test(msg)) {
+    return 'Permission denied by Firestore Security Rules. Verify you are signed in with the verified owner account, and check that your device clock is accurate (within ±10 minutes of server time).';
+  }
+  if (code === 'unavailable') {
+    return 'Firestore is temporarily unreachable. Check your network connection and retry.';
+  }
+  if (code === 'resource-exhausted') {
+    return 'Firestore free-tier daily quota was reached. Wait for quota reset or upgrade the project billing plan.';
+  }
+  if (code === 'deadline-exceeded') {
+    return 'Request timed out while contacting Firestore. Please retry.';
+  }
+  if (code === 'failed-precondition') {
+    return `Firestore precondition failed: ${msg}`;
+  }
+  return msg;
+}
+
+export async function refreshAdminAuthUser() {
+  if (!auth.currentUser) return null;
+  await auth.currentUser.reload();
+  await auth.currentUser.getIdToken(true);
+  return auth.currentUser;
+}
+
+export async function resendAdminVerificationEmail() {
+  if (!auth.currentUser) {
+    throw new Error('No signed-in user to verify.');
+  }
+  await sendEmailVerification(auth.currentUser);
+}
+
 export function formatAuthError(error) {
   const code = error?.code || '';
   switch (code) {
@@ -77,11 +114,11 @@ export function formatAuthError(error) {
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
     case 'auth/user-not-found':
-      return 'Invalid email or password. Double-check your credentials or use "Reset password".';
+      return 'Invalid email or password. Double-check your credentials or use "Forgot password?".';
     case 'auth/invalid-email':
       return 'Please enter a valid email address.';
     case 'auth/too-many-requests':
-      return 'Too many failed attempts. Please wait a moment and try again.';
+      return 'Too many attempts. Please wait a moment and try again.';
     case 'auth/popup-blocked':
       return 'Google Sign-In popup was blocked by your browser. Allow popups or open this page directly in a browser tab.';
     case 'auth/popup-closed-by-user':
@@ -94,6 +131,8 @@ export function formatAuthError(error) {
       return 'Network error while contacting authentication servers. Check your connection and try again.';
     case 'auth/user-disabled':
       return 'This account has been disabled in Firebase Authentication.';
+    case 'auth/requires-recent-login':
+      return 'Please sign out and sign in again to complete this security-sensitive action.';
     default:
       return error?.message || 'Sign-in failed. Please try again.';
   }

@@ -1,52 +1,81 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signOut } from 'firebase/auth';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   addDoc,
   collection,
   deleteDoc,
   doc,
-  onSnapshot,
   setDoc,
   updateDoc,
   writeBatch
 } from 'firebase/firestore';
+import { LayoutGrid, Megaphone, RotateCcw, Save, Sliders, Wand2 } from 'lucide-react';
+import { OperationType, db, formatFirestoreError, logFirestoreError } from '../firebase';
+import { parseSmartPasteDetailed, resolveFormat } from '../utils/adFormats';
 import {
-  ExternalLink,
-  LayoutGrid,
-  LogOut,
-  Megaphone,
-  Save,
-  Sliders,
-  Wand2
-} from 'lucide-react';
-import { OperationType, auth, db, logFirestoreError } from '../firebase';
-import { FORMAT_META, parseSmartPaste, resolveFormat } from '../utils/adFormats';
-import { DEFAULT_SETTINGS, isAuthorizedAdminUser, normalizeSettings } from '../../shared/siteConfig.js';
+  DEFAULT_SETTINGS,
+  getModifiedSettingKeys,
+  normalizeSettings
+} from '../../shared/siteConfig.js';
 import {
   EMPTY_LINK,
   STARTER_ADS,
+  buildLiveStackPositionMap,
   buildSettingsPayload,
   chunkArray,
   clampPriority,
-  sanitizeLinks
+  computeAdminStats,
+  parseBulkBlocks,
+  sanitizeLinks,
+  validateAdDraft
 } from '../components/admin/adminConstants';
+import { useAdminAuth } from '../hooks/useAdminAuth';
+import { useAdminFirestore } from '../hooks/useAdminFirestore';
 import { AdminLogin } from '../components/admin/AdminLogin';
+import { AdminHeader } from '../components/admin/AdminHeader';
+import { AdminKpiStrip } from '../components/admin/AdminKpiStrip';
+import { AdminToast } from '../components/admin/AdminToast';
 import { AdminAdEditor } from '../components/admin/AdminAdEditor';
 import { AdminAdList } from '../components/admin/AdminAdList';
 import { AdminBehaviorTab, AdminLayoutTab } from '../components/admin/AdminSettingsTabs';
 import { AdminToolsTab } from '../components/admin/AdminToolsTab';
+import { ConfirmDialog } from '../components/admin/ConfirmDialog';
 
 export function AdminPage({ onRefreshPublic, onNavigate }) {
-  const [user, setUser] = useState(null);
-  const [authReady, setAuthReady] = useState(false);
+  const { user, authReady, isAdmin, refreshUser, getIdToken, signOutUser } = useAdminAuth();
   const [showOpenLink, setShowOpenLink] = useState(false);
 
   const [tab, setTab] = useState('ads');
-  const [ads, setAds] = useState([]);
-  const [settingsOwnerId, setSettingsOwnerId] = useState(null);
-  const [settings, setSettings] = useState({ ...DEFAULT_SETTINGS });
-  const [settingsDirty, setSettingsDirty] = useState(false);
-  const settingsDirtyRef = useRef(false);
+  const [notice, setNotice] = useState({ type: '', text: '' });
+  const [busy, setBusy] = useState(false);
+  const [confirmState, setConfirmState] = useState({ open: false });
+
+  const flash = useCallback((type, text) => setNotice({ type, text }), []);
+  const clearNotice = useCallback(() => setNotice({ type: '', text: '' }), []);
+
+  const {
+    ads,
+    adsLoading,
+    settingsOwnerId,
+    savedSettings,
+    settings,
+    setSettings,
+    settingsDirty,
+    setSettingsDirty,
+    lastSyncedAt,
+    diagnostics,
+    fetchDiagnostics,
+    invalidateServerCache,
+    updateSetting,
+    applySettingsPreset,
+    discardSettingsChanges,
+    markSettingsSaved
+  } = useAdminFirestore({
+    isAdmin,
+    userKey: user?.uid || null,
+    getIdToken,
+    onRefreshPublic,
+    flash
+  });
 
   // Ad editor state
   const [mode, setMode] = useState('single');
@@ -57,21 +86,65 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
   const [status, setStatus] = useState('active');
   const [paragraph, setParagraph] = useState('');
   const [links, setLinks] = useState([{ ...EMPTY_LINK }]);
+  const [resetCycleOnSave, setResetCycleOnSave] = useState(false);
   const [smartPasteText, setSmartPasteText] = useState('');
   const [bulkText, setBulkText] = useState('');
+  const [skipDuplicateImports, setSkipDuplicateImports] = useState(true);
 
-  // List filter state
+  // List filters, sort, & bulk selection
   const [listSearch, setListSearch] = useState('');
   const [listStatus, setListStatus] = useState('all');
   const [listCategory, setListCategory] = useState('All');
+  const [listFormat, setListFormat] = useState('all');
+  const [listSort, setListSort] = useState('priority');
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
 
-  const [notice, setNotice] = useState({ type: '', text: '' });
-  const [busy, setBusy] = useState(false);
+  const resetForm = useCallback(() => {
+    setEditingId(null);
+    setTitle('');
+    setCategory('General');
+    setPriority(10);
+    setStatus('active');
+    setParagraph('');
+    setLinks([{ ...EMPTY_LINK }]);
+    setResetCycleOnSave(false);
+    setSmartPasteText('');
+  }, []);
 
-  const isAdmin = isAuthorizedAdminUser(user);
-
+  // Reset editor/selection state cleanly when signing out or changing account
   useEffect(() => {
-    settingsDirtyRef.current = settingsDirty;
+    if (!isAdmin) {
+      resetForm();
+      setBulkText('');
+      setSelectedIds(new Set());
+      clearNotice();
+    }
+  }, [isAdmin, user?.uid, resetForm, clearNotice]);
+
+  // Prune deleted IDs from selection set whenever ads change
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      const validIds = new Set(ads.map((a) => a.id));
+      let changed = false;
+      const next = new Set();
+      prev.forEach((id) => {
+        if (validIds.has(id)) next.add(id);
+        else changed = true;
+      });
+      return changed ? next : prev;
+    });
+  }, [ads]);
+
+  // Warn before closing tab with unsaved settings
+  useEffect(() => {
+    if (!settingsDirty) return undefined;
+    const onBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [settingsDirty]);
 
   useEffect(() => {
@@ -100,91 +173,30 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
     }
   }, []);
 
-  useEffect(() => {
-    let unsubAds = null;
-    let unsubSettings = null;
+  const stats = useMemo(() => computeAdminStats(ads), [ads]);
+  const liveStackMap = useMemo(() => buildLiveStackPositionMap(ads), [ads]);
+  const categories = useMemo(
+    () => ['All', ...Object.keys(stats.categoryCounts).sort()],
+    [stats.categoryCounts]
+  );
+  const modifiedKeys = useMemo(
+    () => new Set(getModifiedSettingKeys(settings, savedSettings)),
+    [settings, savedSettings]
+  );
 
-    const unsubAuth = onAuthStateChanged(auth, (u) => {
-      setUser(u);
-      setAuthReady(true);
-
-      unsubAds?.();
-      unsubSettings?.();
-      unsubAds = null;
-      unsubSettings = null;
-
-      if (!isAuthorizedAdminUser(u)) {
-        setAds([]);
-        return;
-      }
-
-      unsubAds = onSnapshot(
-        collection(db, 'ads'),
-        (snap) => {
-          const rows = snap.docs
-            .map((d) => ({ id: d.id, ...d.data() }))
-            .sort((a, b) => (b.priority || 0) - (a.priority || 0) || (b.createdAt || 0) - (a.createdAt || 0));
-          setAds(rows);
-        },
-        (err) => {
-          setNotice({ type: 'error', text: err.message });
-          logFirestoreError(err, OperationType.LIST, 'ads');
-        }
-      );
-
-      unsubSettings = onSnapshot(
-        doc(db, 'siteSettings', 'global'),
-        (snap) => {
-          if (snap.exists()) {
-            const d = snap.data();
-            if (d.ownerId) setSettingsOwnerId(d.ownerId);
-            // Do not wipe out unsaved form edits while the admin is actively editing
-            if (!settingsDirtyRef.current) {
-              setSettings(normalizeSettings(d));
-            }
-          }
-        },
-        (err) => {
-          setNotice({ type: 'error', text: err.message });
-          logFirestoreError(err, OperationType.GET, 'siteSettings/global');
-        }
-      );
-    });
-
-    return () => {
-      unsubAuth();
-      unsubAds?.();
-      unsubSettings?.();
-    };
-  }, []);
-
-  const flash = (type, text) => setNotice({ type, text });
-
-  const stats = useMemo(() => {
-    const activeAds = ads.filter((a) => a.status === 'active').length;
-    const pausedAds = ads.length - activeAds;
-    const totalLinks = ads.reduce((sum, a) => sum + (a.links?.length || 0), 0);
-    const formatCounts = {};
-    const categoryCounts = {};
-    Object.keys(FORMAT_META).forEach((k) => { formatCounts[k] = 0; });
-    ads.forEach((a) => {
-      const cat = a.category || 'General';
-      categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
-      (a.links || []).forEach((l) => {
-        const fmt = resolveFormat(l).format;
-        formatCounts[fmt] = (formatCounts[fmt] || 0) + 1;
-      });
-    });
-    return { activeAds, pausedAds, totalLinks, formatCounts, categoryCounts };
-  }, [ads]);
-
-  const categories = useMemo(() => ['All', ...Object.keys(stats.categoryCounts).sort()], [stats.categoryCounts]);
+  const editingMeta = useMemo(
+    () => (editingId ? ads.find((a) => a.id === editingId) || null : null),
+    [ads, editingId]
+  );
 
   const filteredAdsList = useMemo(() => {
     const q = listSearch.trim().toLowerCase();
-    return ads.filter((a) => {
+    const list = ads.filter((a) => {
       if (listStatus !== 'all' && a.status !== listStatus) return false;
       if (listCategory !== 'All' && (a.category || 'General') !== listCategory) return false;
+      if (listFormat !== 'all' && !(a.links || []).some((l) => resolveFormat(l).format === listFormat)) {
+        return false;
+      }
       if (!q) return true;
       return (
         (a.title || '').toLowerCase().includes(q) ||
@@ -195,41 +207,53 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
         )
       );
     });
-  }, [ads, listSearch, listStatus, listCategory]);
 
-  const resetForm = () => {
-    setEditingId(null);
-    setTitle('');
-    setCategory('General');
-    setPriority(10);
-    setStatus('active');
-    setParagraph('');
-    setLinks([{ ...EMPTY_LINK }]);
-    setSmartPasteText('');
-  };
+    if (listSort === 'newest') return list.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    if (listSort === 'updated') return list.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    if (listSort === 'cycles') return list.slice().sort((a, b) => (b.cycleCount || 0) - (a.cycleCount || 0));
+    if (listSort === 'links') return list.slice().sort((a, b) => (b.links?.length || 0) - (a.links?.length || 0));
+    if (listSort === 'title') {
+      return list.slice().sort((a, b) => (a.title || a.category || '').localeCompare(b.title || b.category || ''));
+    }
+    return list;
+  }, [ads, listSearch, listStatus, listCategory, listFormat, listSort]);
+
+  const askConfirm = (config) => setConfirmState({ ...config, open: true });
+  const closeConfirm = () => setConfirmState({ open: false });
 
   const handleSmartPaste = () => {
-    const parsed = parseSmartPaste(smartPasteText);
+    const existingUrls = links.map((l) => l.url).filter(Boolean);
+    const remaining = Math.max(0, 15 - existingUrls.length);
+    const { links: parsed, duplicatesSkipped, truncatedCount } = parseSmartPasteDetailed(smartPasteText, {
+      maxLinks: remaining || 15,
+      existingUrls
+    });
     if (!parsed.length) {
-      flash('warn', 'No valid http(s) URLs or HTML tags detected.');
+      flash(
+        'warn',
+        duplicatesSkipped > 0
+          ? `All ${duplicatesSkipped} detected URL(s) are already in this ad.`
+          : 'No valid http(s) URLs, Markdown links, or HTML tags detected.'
+      );
       return;
     }
-    setLinks((prev) => {
-      const cleaned = prev.filter((p) => p.url.trim());
-      return [...cleaned, ...parsed].slice(0, 15);
-    });
+    setLinks((prev) => [...prev.filter((p) => p.url.trim()), ...parsed].slice(0, 15));
     setSmartPasteText('');
-    flash('success', `Parsed ${parsed.length} link(s) with automatic format detection.`);
+    const parts = [`Added ${parsed.length} link(s)`];
+    if (duplicatesSkipped > 0) parts.push(`${duplicatesSkipped} duplicate skipped`);
+    if (truncatedCount > 0) parts.push(`${truncatedCount} capped at max 15`);
+    flash('success', `${parts.join(' · ')}.`);
   };
 
   const handleSaveAd = async (e) => {
-    e.preventDefault();
+    e?.preventDefault?.();
     if (!isAdmin) return;
-    const cleanLinks = sanitizeLinks(links, settings.ctaDefaultLabel);
-    if (!paragraph.trim()) {
-      flash('error', 'Paragraph text is required.');
+    const check = validateAdDraft({ paragraph, links });
+    if (!check.valid) {
+      flash('error', check.paragraphError || check.linksError);
       return;
     }
+    const cleanLinks = sanitizeLinks(links, settings.ctaDefaultLabel);
     if (!cleanLinks.length) {
       flash('error', 'Add at least one valid http:// or https:// link.');
       return;
@@ -244,22 +268,23 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
           resetForm();
           return;
         }
+        const safeCreatedAt = Number(existing.createdAt) || now;
         const payload = {
-          ownerId: existing.ownerId,
+          ownerId: existing.ownerId || user.uid,
           title: title.trim().slice(0, 120),
           paragraph: paragraph.trim().slice(0, 4000),
           category: (category.trim() || 'General').slice(0, 60),
           links: cleanLinks,
-          activeIndex: Math.min(existing.activeIndex || 0, cleanLinks.length - 1),
-          cycleCount: existing.cycleCount || 0,
+          activeIndex: resetCycleOnSave ? 0 : Math.min(existing.activeIndex || 0, cleanLinks.length - 1),
+          cycleCount: resetCycleOnSave ? 0 : Number(existing.cycleCount) || 0,
           status,
           isPublic: status === 'active',
           priority: clampPriority(priority),
-          createdAt: existing.createdAt,
-          updatedAt: Math.max(now, existing.createdAt)
+          createdAt: safeCreatedAt,
+          updatedAt: Math.max(now, safeCreatedAt)
         };
         await updateDoc(doc(db, 'ads', editingId), payload);
-        flash('success', 'Ad updated.');
+        flash('success', resetCycleOnSave ? 'Ad updated and rotation counter reset.' : 'Ad updated.');
       } else {
         const payload = {
           ownerId: user.uid,
@@ -279,9 +304,9 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
         flash('success', 'New paragraph ad published.');
       }
       resetForm();
-      onRefreshPublic?.();
+      await invalidateServerCache();
     } catch (err) {
-      flash('error', err.message);
+      flash('error', formatFirestoreError(err));
       logFirestoreError(err, OperationType.WRITE, 'ads');
     } finally {
       setBusy(false);
@@ -313,9 +338,9 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
         updatedAt: now
       });
       flash('success', `Duplicated "${ad.title || ad.category}".`);
-      onRefreshPublic?.();
+      await invalidateServerCache();
     } catch (err) {
-      flash('error', err.message);
+      flash('error', formatFirestoreError(err));
       logFirestoreError(err, OperationType.CREATE, 'ads');
     } finally {
       setBusy(false);
@@ -326,22 +351,198 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
     if (!isAdmin) return;
     setBusy(true);
     try {
-      const nextPriority = clampPriority((Number(ad.priority) || 0) + delta);
       const now = Date.now();
       await updateDoc(doc(db, 'ads', ad.id), {
-        priority: nextPriority,
+        priority: clampPriority((Number(ad.priority) || 0) + delta),
         updatedAt: Math.max(now, ad.createdAt || 0)
       });
-      onRefreshPublic?.();
+      await invalidateServerCache();
     } catch (err) {
-      flash('error', err.message);
+      flash('error', formatFirestoreError(err));
       logFirestoreError(err, OperationType.UPDATE, `ads/${ad.id}`);
     } finally {
       setBusy(false);
     }
   };
 
-  const handleBulkStatus = async (nextStatus) => {
+  const handleToggleStatus = async (ad) => {
+    if (!isAdmin) return;
+    setBusy(true);
+    try {
+      const nextStatus = ad.status === 'active' ? 'paused' : 'active';
+      const now = Date.now();
+      await updateDoc(doc(db, 'ads', ad.id), {
+        status: nextStatus,
+        isPublic: nextStatus === 'active',
+        updatedAt: Math.max(now, ad.createdAt || 0)
+      });
+      await invalidateServerCache();
+    } catch (err) {
+      flash('error', formatFirestoreError(err));
+      logFirestoreError(err, OperationType.UPDATE, `ads/${ad.id}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCycleOne = async (ad) => {
+    if (!isAdmin || !ad.links?.length) return;
+    setBusy(true);
+    try {
+      const now = Date.now();
+      await updateDoc(doc(db, 'ads', ad.id), {
+        activeIndex: ((ad.activeIndex || 0) + 1) % ad.links.length,
+        cycleCount: (ad.cycleCount || 0) + 1,
+        updatedAt: Math.max(now, ad.createdAt || 0)
+      });
+      await invalidateServerCache();
+    } catch (err) {
+      flash('error', formatFirestoreError(err));
+      logFirestoreError(err, OperationType.UPDATE, `ads/${ad.id}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResetCycle = async (ad) => {
+    if (!isAdmin) return;
+    setBusy(true);
+    try {
+      const now = Date.now();
+      await updateDoc(doc(db, 'ads', ad.id), {
+        activeIndex: 0,
+        cycleCount: 0,
+        updatedAt: Math.max(now, ad.createdAt || 0)
+      });
+      flash('success', `Reset rotation counter for "${ad.title || ad.category}".`);
+      await invalidateServerCache();
+    } catch (err) {
+      flash('error', formatFirestoreError(err));
+      logFirestoreError(err, OperationType.UPDATE, `ads/${ad.id}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDelete = (ad) => {
+    if (!isAdmin) return;
+    askConfirm({
+      title: 'Delete ad?',
+      description: `Permanently delete "${ad.title || ad.category}" and its ${ad.links?.length || 0} link(s)? This cannot be undone.`,
+      confirmLabel: 'Delete Ad',
+      danger: true,
+      onConfirm: async () => {
+        closeConfirm();
+        setBusy(true);
+        try {
+          await deleteDoc(doc(db, 'ads', ad.id));
+          if (editingId === ad.id) resetForm();
+          flash('success', `Deleted "${ad.title || ad.category}".`);
+          await invalidateServerCache();
+        } catch (err) {
+          flash('error', formatFirestoreError(err));
+          logFirestoreError(err, OperationType.DELETE, `ads/${ad.id}`);
+        } finally {
+          setBusy(false);
+        }
+      }
+    });
+  };
+
+  const executeBatchUpdates = async (targets, buildUpdate, successMsg) => {
+    setBusy(true);
+    try {
+      const now = Date.now();
+      for (const chunk of chunkArray(targets, 400)) {
+        const batch = writeBatch(db);
+        for (const a of chunk) {
+          batch.update(doc(db, 'ads', a.id), buildUpdate(a, now));
+        }
+        await batch.commit();
+      }
+      setSelectedIds(new Set());
+      flash('success', successMsg);
+      await invalidateServerCache();
+    } catch (err) {
+      flash('error', formatFirestoreError(err));
+      logFirestoreError(err, OperationType.UPDATE, 'ads');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleBatchAction = (action, value) => {
+    const targets = ads.filter((a) => selectedIds.has(a.id));
+    if (!targets.length) return;
+
+    if (action === 'activate') {
+      executeBatchUpdates(
+        targets,
+        (a, now) => ({ status: 'active', isPublic: true, updatedAt: Math.max(now, a.createdAt || 0) }),
+        `Activated ${targets.length} selected ad(s).`
+      );
+      return;
+    }
+    if (action === 'pause') {
+      executeBatchUpdates(
+        targets,
+        (a, now) => ({ status: 'paused', isPublic: false, updatedAt: Math.max(now, a.createdAt || 0) }),
+        `Paused ${targets.length} selected ad(s).`
+      );
+      return;
+    }
+    if (action === 'priorityUp' || action === 'priorityDown') {
+      const delta = action === 'priorityUp' ? 10 : -10;
+      executeBatchUpdates(
+        targets,
+        (a, now) => ({
+          priority: clampPriority((Number(a.priority) || 0) + delta),
+          updatedAt: Math.max(now, a.createdAt || 0)
+        }),
+        `Shifted priority by ${delta > 0 ? '+10' : '-10'} on ${targets.length} ad(s).`
+      );
+      return;
+    }
+    if (action === 'category' && value) {
+      const cleanCat = String(value).trim().slice(0, 60);
+      executeBatchUpdates(
+        targets,
+        (a, now) => ({ category: cleanCat, updatedAt: Math.max(now, a.createdAt || 0) }),
+        `Moved ${targets.length} ad(s) to "${cleanCat}".`
+      );
+      return;
+    }
+    if (action === 'delete') {
+      askConfirm({
+        title: `Delete ${targets.length} selected ad(s)?`,
+        description: 'This permanently removes all selected ads from Firestore. Export a JSON backup first if needed.',
+        confirmLabel: `Delete ${targets.length} Ad(s)`,
+        danger: true,
+        onConfirm: async () => {
+          closeConfirm();
+          setBusy(true);
+          try {
+            for (const chunk of chunkArray(targets, 400)) {
+              const batch = writeBatch(db);
+              for (const a of chunk) batch.delete(doc(db, 'ads', a.id));
+              await batch.commit();
+            }
+            if (editingId && selectedIds.has(editingId)) resetForm();
+            setSelectedIds(new Set());
+            flash('success', `Deleted ${targets.length} selected ad(s).`);
+            await invalidateServerCache();
+          } catch (err) {
+            flash('error', formatFirestoreError(err));
+            logFirestoreError(err, OperationType.DELETE, 'ads');
+          } finally {
+            setBusy(false);
+          }
+        }
+      });
+    }
+  };
+
+  const handleBulkStatus = (nextStatus) => {
     if (!isAdmin || !ads.length) return;
     const targets = ads.filter((a) => a.status !== nextStatus);
     if (!targets.length) {
@@ -349,85 +550,70 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
       return;
     }
     const verb = nextStatus === 'active' ? 'Activate' : 'Pause';
-    if (!window.confirm(`${verb} ${targets.length} ad(s)?`)) return;
-    setBusy(true);
-    try {
-      const now = Date.now();
-      for (const chunk of chunkArray(targets, 400)) {
-        const batch = writeBatch(db);
-        for (const a of chunk) {
-          batch.update(doc(db, 'ads', a.id), {
+    askConfirm({
+      title: `${verb} all ${targets.length} ad(s)?`,
+      description:
+        nextStatus === 'active'
+          ? 'All paused ads will become visible in the public cyclic rotation.'
+          : 'All active ads will be hidden from the public site immediately.',
+      confirmLabel: `${verb} All`,
+      danger: nextStatus === 'paused',
+      onConfirm: () => {
+        closeConfirm();
+        executeBatchUpdates(
+          targets,
+          (a, now) => ({
             status: nextStatus,
             isPublic: nextStatus === 'active',
             updatedAt: Math.max(now, a.createdAt || 0)
-          });
-        }
-        await batch.commit();
+          }),
+          `Updated ${targets.length} ad(s) to ${nextStatus}.`
+        );
       }
-      flash('success', `Updated ${targets.length} ad(s) to ${nextStatus}.`);
-      onRefreshPublic?.();
-    } catch (err) {
-      flash('error', err.message);
-      logFirestoreError(err, OperationType.UPDATE, 'ads');
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
-  const handleDeleteAll = async () => {
+  const handleDeleteAll = () => {
     if (!isAdmin || !ads.length) return;
-    if (!window.confirm(`Permanently delete ALL ${ads.length} ads? Export JSON first if you need a backup.`)) return;
-    setBusy(true);
-    try {
-      for (const chunk of chunkArray(ads, 400)) {
-        const batch = writeBatch(db);
-        for (const a of chunk) {
-          batch.delete(doc(db, 'ads', a.id));
+    askConfirm({
+      title: `Delete ALL ${ads.length} ads?`,
+      description: 'This wipes the entire /ads collection permanently. Export a JSON backup first if you may need to restore.',
+      confirmLabel: 'Delete Everything',
+      danger: true,
+      onConfirm: async () => {
+        closeConfirm();
+        setBusy(true);
+        try {
+          for (const chunk of chunkArray(ads, 400)) {
+            const batch = writeBatch(db);
+            for (const a of chunk) batch.delete(doc(db, 'ads', a.id));
+            await batch.commit();
+          }
+          if (editingId) resetForm();
+          setSelectedIds(new Set());
+          flash('success', 'All ads deleted.');
+          await invalidateServerCache();
+        } catch (err) {
+          flash('error', formatFirestoreError(err));
+          logFirestoreError(err, OperationType.DELETE, 'ads');
+        } finally {
+          setBusy(false);
         }
-        await batch.commit();
       }
-      if (editingId) resetForm();
-      flash('success', 'All ads deleted.');
-      onRefreshPublic?.();
-    } catch (err) {
-      flash('error', err.message);
-      logFirestoreError(err, OperationType.DELETE, 'ads');
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const handleBulkImport = async () => {
     if (!isAdmin || !bulkText.trim()) return;
-    const blocks = bulkText
-      .split(/\n\s*\n+/)
-      .map((b) => b.trim())
-      .filter(Boolean);
+    const { validItems, skippedBlocks } = parseBulkBlocks(bulkText);
+    if (!validItems.length) {
+      flash('warn', 'No blocks contained valid http(s) URLs.');
+      return;
+    }
     setBusy(true);
     try {
-      const items = [];
-      for (const block of blocks) {
-        const parsedLinks = parseSmartPaste(block);
-        if (!parsedLinks.length) continue;
-        const cleanCopy = block
-          .replace(/https?:\/\/\S+/gi, '')
-          .replace(/<[^>]+>/g, '')
-          .replace(/\s+/g, ' ')
-          .trim()
-          .slice(0, 4000) || 'Sponsored paragraph placement';
-        const snippet = cleanCopy !== 'Sponsored paragraph placement'
-          ? cleanCopy.split(/\s+/).slice(0, 5).join(' ').slice(0, 60)
-          : parsedLinks[0].label;
-        items.push({ snippet, cleanCopy, parsedLinks });
-      }
-
-      if (!items.length) {
-        flash('warn', 'No blocks contained valid http(s) URLs.');
-        return;
-      }
-
       const now = Date.now();
-      const indexedItems = items.map((item, idx) => ({ item, idx }));
+      const indexedItems = validItems.map((item, idx) => ({ item, idx }));
       for (const chunk of chunkArray(indexedItems, 400)) {
         const batch = writeBatch(db);
         for (const { item, idx } of chunk) {
@@ -450,10 +636,13 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
         await batch.commit();
       }
       setBulkText('');
-      flash('success', `Imported ${items.length} paragraph ad(s).`);
-      onRefreshPublic?.();
+      flash(
+        'success',
+        `Imported ${validItems.length} paragraph ad(s)${skippedBlocks > 0 ? ` (${skippedBlocks} skipped)` : ''}.`
+      );
+      await invalidateServerCache();
     } catch (err) {
-      flash('error', err.message);
+      flash('error', formatFirestoreError(err));
       logFirestoreError(err, OperationType.CREATE, 'ads');
     } finally {
       setBusy(false);
@@ -484,10 +673,10 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
         });
       });
       await batch.commit();
-      flash('success', 'Loaded 6 starter ads (replace example.com links with real URLs).');
-      onRefreshPublic?.();
+      flash('success', 'Loaded 6 starter ads (replace example.com links with real campaign URLs).');
+      await invalidateServerCache();
     } catch (err) {
-      flash('error', err.message);
+      flash('error', formatFirestoreError(err));
       logFirestoreError(err, OperationType.CREATE, 'ads');
     } finally {
       setBusy(false);
@@ -496,83 +685,31 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
 
   const handleAutoOrganize = async () => {
     if (!isAdmin || !ads.length) return;
+    const validAds = ads.filter((a) => Array.isArray(a.links) && a.links.length > 0);
+    if (!validAds.length) {
+      flash('warn', 'No ads with valid links to organize.');
+      return;
+    }
     setBusy(true);
     try {
       const now = Date.now();
-      const indexed = ads.map((a, i) => ({ a, i }));
+      const indexed = validAds.map((a, i) => ({ a, i }));
       for (const chunk of chunkArray(indexed, 400)) {
         const batch = writeBatch(db);
         for (const { a, i } of chunk) {
-          const linkCount = Array.isArray(a.links) ? a.links.length : 0;
           batch.update(doc(db, 'ads', a.id), {
-            priority: clampPriority((ads.length - i) * 10),
-            activeIndex: linkCount > 0 ? i % linkCount : 0,
+            priority: clampPriority((validAds.length - i) * 10),
+            activeIndex: i % a.links.length,
             updatedAt: Math.max(now, a.createdAt || 0)
           });
         }
         await batch.commit();
       }
-      flash('success', 'Auto-organized all ads in cyclic 1 → 2 → 3 → 1 order.');
-      onRefreshPublic?.();
+      flash('success', `Auto-organized ${validAds.length} ad(s) in cyclic 1 → 2 → 3 → 1 order.`);
+      await invalidateServerCache();
     } catch (err) {
-      flash('error', err.message);
+      flash('error', formatFirestoreError(err));
       logFirestoreError(err, OperationType.UPDATE, 'ads');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleToggleStatus = async (ad) => {
-    if (!isAdmin) return;
-    setBusy(true);
-    try {
-      const nextStatus = ad.status === 'active' ? 'paused' : 'active';
-      const now = Date.now();
-      await updateDoc(doc(db, 'ads', ad.id), {
-        status: nextStatus,
-        isPublic: nextStatus === 'active',
-        updatedAt: Math.max(now, ad.createdAt || 0)
-      });
-      onRefreshPublic?.();
-    } catch (err) {
-      flash('error', err.message);
-      logFirestoreError(err, OperationType.UPDATE, `ads/${ad.id}`);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleCycleOne = async (ad) => {
-    if (!isAdmin || !ad.links?.length) return;
-    setBusy(true);
-    try {
-      const now = Date.now();
-      await updateDoc(doc(db, 'ads', ad.id), {
-        activeIndex: ((ad.activeIndex || 0) + 1) % ad.links.length,
-        cycleCount: (ad.cycleCount || 0) + 1,
-        updatedAt: Math.max(now, ad.createdAt || 0)
-      });
-      onRefreshPublic?.();
-    } catch (err) {
-      flash('error', err.message);
-      logFirestoreError(err, OperationType.UPDATE, `ads/${ad.id}`);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleDelete = async (ad) => {
-    if (!isAdmin) return;
-    if (!window.confirm(`Delete "${ad.title || ad.category}"?`)) return;
-    setBusy(true);
-    try {
-      await deleteDoc(doc(db, 'ads', ad.id));
-      if (editingId === ad.id) resetForm();
-      flash('success', `Deleted "${ad.title || ad.category}".`);
-      onRefreshPublic?.();
-    } catch (err) {
-      flash('error', err.message);
-      logFirestoreError(err, OperationType.DELETE, `ads/${ad.id}`);
     } finally {
       setBusy(false);
     }
@@ -585,12 +722,11 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
     try {
       const payload = buildSettingsPayload(settings, settingsOwnerId || user.uid);
       await setDoc(doc(db, 'siteSettings', 'global'), payload);
-      setSettings(normalizeSettings(payload));
-      setSettingsDirty(false);
-      flash('success', 'All site settings saved! Changes reflect on the live site within ~5 seconds.');
-      onRefreshPublic?.();
+      markSettingsSaved(normalizeSettings(payload));
+      flash('success', 'All site settings saved and server cache refreshed.');
+      await invalidateServerCache();
     } catch (err) {
-      flash('error', err.message);
+      flash('error', formatFirestoreError(err));
       logFirestoreError(err, OperationType.WRITE, 'siteSettings/global');
     } finally {
       setBusy(false);
@@ -600,11 +736,13 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
   const handleResetDefaults = () => {
     setSettings({ ...DEFAULT_SETTINGS });
     setSettingsDirty(true);
-    flash('warn', 'Defaults loaded into the form. Click "Save All Settings" to publish.');
+    flash('warn', 'Factory defaults loaded into the form. Click Save to publish.');
   };
 
   const handleExport = () => {
-    const blob = new Blob([JSON.stringify({ settings, ads }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), settings, ads }, null, 2)], {
+      type: 'application/json'
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -613,6 +751,7 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    flash('success', `Exported ${ads.length} ad(s) and settings to JSON.`);
   };
 
   const handleImportFile = async (e) => {
@@ -625,17 +764,39 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
       const rows = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.ads) ? parsed.ads : null;
       if (!rows) throw new Error('Expected a JSON array of ads or a backup object with an ads array.');
 
+      const existingKeys = new Set(
+        ads.map((a) => `${String(a.paragraph || '').trim()}||${a.links?.[0]?.url || ''}`)
+      );
+
       const validRows = [];
+      let skippedDuplicates = 0;
+      let skippedInvalid = 0;
+
       for (const row of rows) {
-        if (!row || typeof row !== 'object') continue;
+        if (!row || typeof row !== 'object') {
+          skippedInvalid += 1;
+          continue;
+        }
         const cleanLinks = sanitizeLinks(row.links || [], settings.ctaDefaultLabel);
         const cleanPara = String(row.paragraph || '').trim().slice(0, 4000);
-        if (!cleanLinks.length || !cleanPara) continue;
+        if (!cleanLinks.length || !cleanPara) {
+          skippedInvalid += 1;
+          continue;
+        }
+        const key = `${cleanPara}||${cleanLinks[0].url}`;
+        if (skipDuplicateImports && existingKeys.has(key)) {
+          skippedDuplicates += 1;
+          continue;
+        }
+        existingKeys.add(key);
         validRows.push({ row, cleanLinks, cleanPara });
       }
 
       if (!validRows.length) {
-        flash('warn', 'No valid ads with paragraph text and http(s) links found in JSON.');
+        flash(
+          'warn',
+          `Nothing to import (${skippedDuplicates} duplicate(s), ${skippedInvalid} invalid row(s)).`
+        );
         return;
       }
 
@@ -663,8 +824,14 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
         await batch.commit();
       }
 
-      flash('success', `Imported ${validRows.length} ad(s) from JSON.`);
-      onRefreshPublic?.();
+      const extras = [];
+      if (skippedDuplicates > 0) extras.push(`${skippedDuplicates} duplicate skipped`);
+      if (skippedInvalid > 0) extras.push(`${skippedInvalid} invalid skipped`);
+      flash(
+        'success',
+        `Imported ${validRows.length} ad(s)${extras.length ? ` (${extras.join(', ')})` : ''}.`
+      );
+      await invalidateServerCache();
     } catch (err) {
       flash('error', `Import failed: ${err.message}`);
       logFirestoreError(err, OperationType.CREATE, 'ads');
@@ -674,9 +841,20 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
     }
   };
 
+  const handleFlushCache = async () => {
+    setBusy(true);
+    try {
+      await invalidateServerCache();
+      await fetchDiagnostics();
+      flash('success', 'Server snapshot cache flushed and refreshed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleSignOut = async () => {
     try {
-      await signOut(auth);
+      await signOutUser();
     } catch (err) {
       flash('error', `Sign out failed: ${err.message}`);
     }
@@ -692,12 +870,8 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
     setStatus(ad.status || 'active');
     setParagraph(ad.paragraph || '');
     setLinks(ad.links?.length ? ad.links.map((l) => ({ ...EMPTY_LINK, ...l })) : [{ ...EMPTY_LINK }]);
+    setResetCycleOnSave(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const updateSetting = (key, value) => {
-    setSettings((prev) => ({ ...prev, [key]: value }));
-    setSettingsDirty(true);
   };
 
   if (!authReady) {
@@ -719,84 +893,43 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
         isAdmin={isAdmin}
         showOpenLink={showOpenLink}
         setShowOpenLink={setShowOpenLink}
+        onRefreshUser={refreshUser}
+        onSignOut={handleSignOut}
         onNavigate={onNavigate}
       />
     );
   }
 
   return (
-    <section className="section">
+    <section className="section admin-console-section">
       <div className="container">
-        <div className="toolbar">
-          <div>
-            <div className="section-kicker">Full Control Center · {user.email}</div>
-            <h1 style={{ marginBottom: '4px' }}>Admin Panel</h1>
-            <p className="slot-hint" style={{ margin: 0 }}>
-              Control all ads, how many show, rotation, link behavior, and page text.
-            </p>
-          </div>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-            {settingsDirty ? <span className="slot-tag">Unsaved settings</span> : null}
-            <a href="/" className="btn btn-sm" target="_blank" rel="noopener noreferrer">
-              View Live Site <ExternalLink size={12} />
-            </a>
-            <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={handleSaveSettings}>
-              <Save size={13} /> Save All Settings
-            </button>
-            <button type="button" className="btn btn-sm" onClick={handleSignOut}>
-              <LogOut size={14} /> Sign Out
-            </button>
-          </div>
-        </div>
+        <AdminHeader
+          user={user}
+          lastSyncedAt={lastSyncedAt}
+          settingsDirty={settingsDirty}
+          modifiedCount={modifiedKeys.size}
+          busy={busy}
+          onSaveSettings={handleSaveSettings}
+          onDiscardSettings={discardSettingsChanges}
+          onSignOut={handleSignOut}
+        />
 
-        <div className="admin-kpi-grid">
-          <div className="card" style={{ padding: '14px' }}>
-            <div className="stat-value" style={{ color: 'var(--accent)' }}>{stats.activeAds}</div>
-            <div className="stat-label">Active Ads (Paused: {stats.pausedAds})</div>
-          </div>
-          <div className="card" style={{ padding: '14px' }}>
-            <div className="stat-value">{stats.totalLinks}</div>
-            <div className="stat-label">Total Stacked Links</div>
-          </div>
-          <div className="card" style={{ padding: '14px' }}>
-            <div className="stat-value">{settings.initialSlots} / +{settings.loadMoreStep}</div>
-            <div className="stat-label">Initial Slots / Scroll Step</div>
-          </div>
-          <div className="card" style={{ padding: '14px' }}>
-            <div className="stat-value">Ads First</div>
-            <div className="stat-label">Home Layout (Hero Locked Bottom)</div>
-          </div>
-        </div>
+        <AdminKpiStrip stats={stats} settings={settings} diagnostics={diagnostics} />
 
-        {notice.text ? (
-          <div
-            className={`alert alert-dismissible alert-${notice.type === 'error' ? 'error' : notice.type === 'warn' ? 'warn' : 'success'}`}
-            role={notice.type === 'error' ? 'alert' : 'status'}
-          >
-            <span>{notice.text}</span>
-            <button
-              type="button"
-              className="inline-icon-btn"
-              aria-label="Dismiss notification"
-              onClick={() => setNotice({ type: '', text: '' })}
-            >
-              ×
-            </button>
-          </div>
-        ) : null}
+        <AdminToast notice={notice} onDismiss={clearNotice} />
 
         <div className="admin-tabs" role="tablist" aria-label="Admin sections">
           <button type="button" role="tab" aria-selected={tab === 'ads'} className={`btn btn-sm ${tab === 'ads' ? 'btn-primary' : ''}`} onClick={() => setTab('ads')}>
             <Megaphone size={14} /> Manage Ads ({ads.length})
           </button>
           <button type="button" role="tab" aria-selected={tab === 'layout'} className={`btn btn-sm ${tab === 'layout' ? 'btn-primary' : ''}`} onClick={() => setTab('layout')}>
-            <LayoutGrid size={14} /> Layout &amp; How Much
+            <LayoutGrid size={14} /> Layout &amp; Presets
           </button>
           <button type="button" role="tab" aria-selected={tab === 'behavior'} className={`btn btn-sm ${tab === 'behavior' ? 'btn-primary' : ''}`} onClick={() => setTab('behavior')}>
-            <Sliders size={14} /> Rotation, Clicks &amp; Copy
+            <Sliders size={14} /> Rotation, Links &amp; Copy
           </button>
           <button type="button" role="tab" aria-selected={tab === 'tools'} className={`btn btn-sm ${tab === 'tools' ? 'btn-primary' : ''}`} onClick={() => setTab('tools')}>
-            <Wand2 size={14} /> Bulk &amp; Backup Tools
+            <Wand2 size={14} /> Tools, Backups &amp; Diagnostics
           </button>
         </div>
 
@@ -806,10 +939,12 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
               mode={mode}
               setMode={setMode}
               editingId={editingId}
+              editingMeta={editingMeta}
               title={title}
               setTitle={setTitle}
               category={category}
               setCategory={setCategory}
+              existingCategories={categories}
               priority={priority}
               setPriority={setPriority}
               status={status}
@@ -822,6 +957,9 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
               setSmartPasteText={setSmartPasteText}
               bulkText={bulkText}
               setBulkText={setBulkText}
+              resetCycleOnSave={resetCycleOnSave}
+              setResetCycleOnSave={setResetCycleOnSave}
+              defaultCtaLabel={settings.ctaDefaultLabel}
               busy={busy}
               onSmartPaste={handleSmartPaste}
               onSaveAd={handleSaveAd}
@@ -830,7 +968,9 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
             />
             <AdminAdList
               ads={ads}
+              adsLoading={adsLoading}
               filteredAdsList={filteredAdsList}
+              liveStackMap={liveStackMap}
               categories={categories}
               listSearch={listSearch}
               setListSearch={setListSearch}
@@ -838,13 +978,21 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
               setListStatus={setListStatus}
               listCategory={listCategory}
               setListCategory={setListCategory}
+              listFormat={listFormat}
+              setListFormat={setListFormat}
+              listSort={listSort}
+              setListSort={setListSort}
+              selectedIds={selectedIds}
+              setSelectedIds={setSelectedIds}
               busy={busy}
               onShiftPriority={handleShiftPriority}
               onCycleOne={handleCycleOne}
+              onResetCycle={handleResetCycle}
               onDuplicate={handleDuplicate}
               onToggleStatus={handleToggleStatus}
               onEdit={startEdit}
               onDelete={handleDelete}
+              onBatchAction={handleBatchAction}
             />
           </>
         ) : null}
@@ -852,11 +1000,14 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
         {tab === 'layout' ? (
           <AdminLayoutTab
             settings={settings}
+            modifiedKeys={modifiedKeys}
             categories={categories}
             busy={busy}
             settingsDirty={settingsDirty}
             updateSetting={updateSetting}
+            applyPreset={applySettingsPreset}
             onSaveSettings={handleSaveSettings}
+            onDiscardSettings={discardSettingsChanges}
             onResetDefaults={handleResetDefaults}
           />
         ) : null}
@@ -864,10 +1015,12 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
         {tab === 'behavior' ? (
           <AdminBehaviorTab
             settings={settings}
+            modifiedKeys={modifiedKeys}
             busy={busy}
             settingsDirty={settingsDirty}
             updateSetting={updateSetting}
             onSaveSettings={handleSaveSettings}
+            onDiscardSettings={discardSettingsChanges}
             onResetDefaults={handleResetDefaults}
           />
         ) : null}
@@ -876,6 +1029,9 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
           <AdminToolsTab
             stats={stats}
             adsCount={ads.length}
+            diagnostics={diagnostics}
+            skipDuplicateImports={skipDuplicateImports}
+            setSkipDuplicateImports={setSkipDuplicateImports}
             busy={busy}
             onAutoOrganize={handleAutoOrganize}
             onLoadStarters={handleLoadStarters}
@@ -883,8 +1039,37 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
             onExport={handleExport}
             onImportFile={handleImportFile}
             onDeleteAll={handleDeleteAll}
+            onRefreshDiagnostics={fetchDiagnostics}
+            onFlushCache={handleFlushCache}
           />
         ) : null}
+
+        {settingsDirty ? (
+          <div className="admin-sticky-save-bar" role="region" aria-label="Unsaved settings bar">
+            <span>
+              <strong>{modifiedKeys.size || 'Unsaved'}</strong> setting change{modifiedKeys.size === 1 ? '' : 's'} not yet published
+            </span>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-sm" disabled={busy} onClick={discardSettingsChanges}>
+                <RotateCcw size={13} /> Discard
+              </button>
+              <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={handleSaveSettings}>
+                <Save size={13} /> Save &amp; Publish Settings
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        <ConfirmDialog
+          open={confirmState.open}
+          title={confirmState.title}
+          description={confirmState.description}
+          confirmLabel={confirmState.confirmLabel}
+          danger={confirmState.danger}
+          busy={busy}
+          onConfirm={confirmState.onConfirm}
+          onCancel={closeConfirm}
+        />
       </div>
     </section>
   );
