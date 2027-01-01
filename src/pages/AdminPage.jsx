@@ -8,9 +8,16 @@ import {
   updateDoc,
   writeBatch
 } from 'firebase/firestore';
-import { LayoutGrid, Megaphone, RotateCcw, Save, Sliders, Wand2 } from 'lucide-react';
+import { FileText, LayoutGrid, Megaphone, RotateCcw, Save, Sliders, Wand2 } from 'lucide-react';
 import { OperationType, db, formatFirestoreError, logFirestoreError } from '../firebase';
 import { parseSmartPasteDetailed, resolveFormat } from '../../shared/adFormats.js';
+import {
+  BLOG_METADATA,
+  BUILTIN_BLOG_POSTS,
+  estimateReadMinutes,
+  normalizeBlogPost,
+  normalizeBlogTags
+} from '../../shared/blogData.js';
 import {
   DEFAULT_SETTINGS,
   getModifiedSettingKeys,
@@ -36,6 +43,7 @@ import { AdminKpiStrip } from '../components/admin/AdminKpiStrip';
 import { AdminToast } from '../components/admin/AdminToast';
 import { AdminAdEditor } from '../components/admin/AdminAdEditor';
 import { AdminAdList } from '../components/admin/AdminAdList';
+import { AdminBlogTab } from '../components/admin/AdminBlogTab';
 import { AdminBehaviorTab, AdminLayoutTab } from '../components/admin/AdminSettingsTabs';
 import { AdminToolsTab } from '../components/admin/AdminToolsTab';
 import { ConfirmDialog } from '../components/admin/ConfirmDialog';
@@ -55,6 +63,8 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
   const {
     ads,
     adsLoading,
+    blogPosts,
+    blogLoading,
     settingsOwnerId,
     savedSettings,
     settings,
@@ -862,6 +872,242 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
     }
   };
 
+  const handleSaveBlogPost = async (draft) => {
+    if (!isAdmin) return false;
+    setBusy(true);
+    const now = Date.now();
+    try {
+      const normalized = normalizeBlogPost({
+        ...draft,
+        tags: normalizeBlogTags(draft.tags),
+        readMinutes: estimateReadMinutes(draft.content)
+      });
+      const existing = draft.id ? blogPosts.find((p) => p.id === draft.id) : null;
+      if (existing) {
+        const safeCreatedAt = Number(existing.createdAt) || now;
+        const payload = {
+          ownerId: existing.ownerId || user.uid,
+          slug: normalized.slug,
+          title: normalized.title,
+          excerpt: normalized.excerpt,
+          content: normalized.content,
+          category: normalized.category,
+          tags: normalized.tags,
+          author: normalized.author,
+          readMinutes: normalized.readMinutes,
+          featured: Boolean(normalized.featured),
+          status: normalized.status,
+          isPublic: normalized.status === 'published',
+          syndicationDomain: (draft.syndicationDomain || settings.blogSyndicationDomain || BLOG_METADATA.brandName).slice(0, 120),
+          sourceLabel: normalized.sourceLabel,
+          createdAt: safeCreatedAt,
+          updatedAt: Math.max(now, safeCreatedAt),
+          publishedAt: Number(existing.publishedAt) || safeCreatedAt
+        };
+        await updateDoc(doc(db, 'blogPosts', existing.id), payload);
+        flash('success', `Updated blog post "${payload.title}".`);
+      } else {
+        const payload = {
+          ownerId: user.uid,
+          slug: normalized.slug,
+          title: normalized.title,
+          excerpt: normalized.excerpt,
+          content: normalized.content,
+          category: normalized.category,
+          tags: normalized.tags,
+          author: normalized.author,
+          readMinutes: normalized.readMinutes,
+          featured: Boolean(normalized.featured),
+          status: normalized.status,
+          isPublic: normalized.status === 'published',
+          syndicationDomain: (draft.syndicationDomain || settings.blogSyndicationDomain || BLOG_METADATA.brandName).slice(0, 120),
+          sourceLabel: normalized.sourceLabel,
+          createdAt: now,
+          updatedAt: now,
+          publishedAt: now
+        };
+        await addDoc(collection(db, 'blogPosts'), payload);
+        flash('success', `Published blog post "${payload.title}".`);
+      }
+      await invalidateServerCache();
+      return true;
+    } catch (err) {
+      flash('error', formatFirestoreError(err));
+      logFirestoreError(err, OperationType.WRITE, 'blogPosts');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteBlogPost = (post) => {
+    if (!isAdmin || !post?.id) return;
+    askConfirm({
+      title: 'Delete blog post?',
+      description: `Permanently delete "${post.title}" from Firestore? If it shares a slug with a built-in post, the default built-in version will reappear.`,
+      confirmLabel: 'Delete Post',
+      danger: true,
+      onConfirm: async () => {
+        closeConfirm();
+        setBusy(true);
+        try {
+          await deleteDoc(doc(db, 'blogPosts', post.id));
+          flash('success', `Deleted "${post.title}".`);
+          await invalidateServerCache();
+        } catch (err) {
+          flash('error', formatFirestoreError(err));
+          logFirestoreError(err, OperationType.DELETE, `blogPosts/${post.id}`);
+        } finally {
+          setBusy(false);
+        }
+      }
+    });
+  };
+
+  const handleToggleBlogStatus = async (post) => {
+    if (!isAdmin || !post?.id) return;
+    setBusy(true);
+    try {
+      const nextStatus = post.status === 'published' ? 'draft' : 'published';
+      const now = Date.now();
+      await updateDoc(doc(db, 'blogPosts', post.id), {
+        status: nextStatus,
+        isPublic: nextStatus === 'published',
+        updatedAt: Math.max(now, post.createdAt || 0)
+      });
+      flash('success', `Post marked as ${nextStatus}.`);
+      await invalidateServerCache();
+    } catch (err) {
+      flash('error', formatFirestoreError(err));
+      logFirestoreError(err, OperationType.UPDATE, `blogPosts/${post.id}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleBlogFeatured = async (post) => {
+    if (!isAdmin || !post?.id) return;
+    setBusy(true);
+    try {
+      const now = Date.now();
+      await updateDoc(doc(db, 'blogPosts', post.id), {
+        featured: !post.featured,
+        updatedAt: Math.max(now, post.createdAt || 0)
+      });
+      await invalidateServerCache();
+    } catch (err) {
+      flash('error', formatFirestoreError(err));
+      logFirestoreError(err, OperationType.UPDATE, `blogPosts/${post.id}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSeedBuiltinPosts = async () => {
+    if (!isAdmin) return;
+    const existingSlugs = new Set(blogPosts.map((p) => p.slug));
+    const missing = BUILTIN_BLOG_POSTS.filter((p) => !existingSlugs.has(p.slug));
+    if (!missing.length) {
+      flash('warn', 'All 5 built-in blog posts are already saved in Firestore.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const now = Date.now();
+      const batch = writeBatch(db);
+      for (const p of missing) {
+        const ref = doc(collection(db, 'blogPosts'));
+        batch.set(ref, {
+          ownerId: user.uid,
+          slug: p.slug,
+          title: p.title,
+          excerpt: p.excerpt,
+          content: p.content,
+          category: p.category,
+          tags: normalizeBlogTags(p.tags),
+          author: p.author || BLOG_METADATA.defaultAuthor,
+          readMinutes: estimateReadMinutes(p.content),
+          featured: Boolean(p.featured),
+          status: 'published',
+          isPublic: true,
+          syndicationDomain: (settings.blogSyndicationDomain || BLOG_METADATA.brandName).slice(0, 120),
+          sourceLabel: String(p.sourceLabel || '').slice(0, 120),
+          createdAt: now,
+          updatedAt: now,
+          publishedAt: now
+        });
+      }
+      await batch.commit();
+      flash('success', `Seeded ${missing.length} built-in verified post(s) into Firestore.`);
+      await invalidateServerCache();
+    } catch (err) {
+      flash('error', formatFirestoreError(err));
+      logFirestoreError(err, OperationType.CREATE, 'blogPosts');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleImportBlogPostsJson = async (e) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file || !isAdmin) return;
+    setBusy(true);
+    try {
+      const parsed = JSON.parse(await file.text());
+      const rows = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.posts) ? parsed.posts : null;
+      if (!rows) throw new Error('Expected a JSON array of blog posts or an object with a posts array.');
+      const existingSlugs = new Set(blogPosts.map((p) => p.slug));
+      const now = Date.now();
+      const toCreate = [];
+      for (const row of rows) {
+        if (!row || typeof row !== 'object' || !String(row.title || '').trim() || !String(row.content || '').trim()) continue;
+        const norm = normalizeBlogPost(row);
+        if (existingSlugs.has(norm.slug)) continue;
+        existingSlugs.add(norm.slug);
+        toCreate.push(norm);
+      }
+      if (!toCreate.length) {
+        flash('warn', 'No new valid blog posts found to import.');
+        return;
+      }
+      for (const chunk of chunkArray(toCreate, 400)) {
+        const batch = writeBatch(db);
+        for (const p of chunk) {
+          const ref = doc(collection(db, 'blogPosts'));
+          batch.set(ref, {
+            ownerId: user.uid,
+            slug: p.slug,
+            title: p.title,
+            excerpt: p.excerpt,
+            content: p.content,
+            category: p.category,
+            tags: p.tags,
+            author: p.author,
+            readMinutes: p.readMinutes,
+            featured: Boolean(p.featured),
+            status: p.status === 'draft' ? 'draft' : 'published',
+            isPublic: p.status !== 'draft',
+            syndicationDomain: (settings.blogSyndicationDomain || BLOG_METADATA.brandName).slice(0, 120),
+            sourceLabel: p.sourceLabel,
+            createdAt: now,
+            updatedAt: now,
+            publishedAt: now
+          });
+        }
+        await batch.commit();
+      }
+      flash('success', `Imported ${toCreate.length} blog post(s) into Firestore.`);
+      await invalidateServerCache();
+    } catch (err) {
+      flash('error', `Blog import failed: ${err.message}`);
+      logFirestoreError(err, OperationType.CREATE, 'blogPosts');
+    } finally {
+      input.value = '';
+      setBusy(false);
+    }
+  };
+
   const handleSignOut = async () => {
     try {
       await signOutUser();
@@ -931,6 +1177,9 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
         <div className="admin-tabs" role="tablist" aria-label="Admin sections">
           <button type="button" role="tab" aria-selected={tab === 'ads'} className={`btn btn-sm ${tab === 'ads' ? 'btn-primary' : ''}`} onClick={() => setTab('ads')}>
             <Megaphone size={14} /> Manage Ads ({ads.length})
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'blog'} className={`btn btn-sm ${tab === 'blog' ? 'btn-primary' : ''}`} onClick={() => setTab('blog')}>
+            <FileText size={14} /> Blog Posts ({Math.max(BUILTIN_BLOG_POSTS.length, blogPosts.length)})
           </button>
           <button type="button" role="tab" aria-selected={tab === 'layout'} className={`btn btn-sm ${tab === 'layout' ? 'btn-primary' : ''}`} onClick={() => setTab('layout')}>
             <LayoutGrid size={14} /> Layout &amp; Presets
@@ -1005,6 +1254,22 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
               onBatchAction={handleBatchAction}
             />
           </>
+        ) : null}
+
+        {tab === 'blog' ? (
+          <AdminBlogTab
+            blogPosts={blogPosts}
+            blogLoading={blogLoading}
+            settings={settings}
+            busy={busy}
+            onSavePost={handleSaveBlogPost}
+            onDeletePost={handleDeleteBlogPost}
+            onTogglePostStatus={handleToggleBlogStatus}
+            onToggleFeatured={handleToggleBlogFeatured}
+            onSeedBuiltinPosts={handleSeedBuiltinPosts}
+            onImportPostsJson={handleImportBlogPostsJson}
+            flash={flash}
+          />
         ) : null}
 
         {tab === 'layout' ? (

@@ -93,6 +93,7 @@ export function buildSettingsPayload(settings, ownerId) {
     showAdBadges: false,
     showResearchAds: s.showResearchAds,
     showCompaniesAds: s.showCompaniesAds,
+    showBlogAds: s.showBlogAds,
     showAboutAds: s.showAboutAds,
     showPreviewButton: s.showPreviewButton,
     defaultViewMode: s.defaultViewMode,
@@ -109,6 +110,7 @@ export function buildSettingsPayload(settings, ownerId) {
     heroSubtitle: s.heroSubtitle,
     streamTitle: s.streamTitle,
     activeNotice: s.activeNotice,
+    blogSyndicationDomain: s.blogSyndicationDomain,
     updatedAt: Date.now()
   };
 }

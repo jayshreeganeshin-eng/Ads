@@ -73,6 +73,7 @@
         "showAdBadges": { "type": "boolean" },
         "showResearchAds": { "type": "boolean" },
         "showCompaniesAds": { "type": "boolean" },
+        "showBlogAds": { "type": "boolean" },
         "showAboutAds": { "type": "boolean" },
         "showPreviewButton": { "type": "boolean" },
         "defaultViewMode": { "type": "string", "enum": ["cards", "table"] },
@@ -92,6 +93,7 @@
         "heroSubtitle": { "type": "string", "maxLength": 400 },
         "streamTitle": { "type": "string", "maxLength": 80 },
         "activeNotice": { "type": "string", "maxLength": 240 },
+        "blogSyndicationDomain": { "type": "string", "maxLength": 120 },
         "updatedAt": { "type": "integer" }
       },
       "required": [
@@ -103,12 +105,57 @@
         "botsAllowed",
         "updatedAt"
       ]
+    },
+    "BlogPost": {
+      "title": "Blog Post Article",
+      "description": "Long-form research or editorial article displayed on /blog and /blog/:slug and exportable to Blogger/Blogspot (adsweb.blogpost.com) and RSS 2.0.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "slug": { "type": "string", "maxLength": 90 },
+        "title": { "type": "string", "maxLength": 140 },
+        "excerpt": { "type": "string", "maxLength": 360 },
+        "content": { "type": "string", "maxLength": 24000 },
+        "category": { "type": "string", "maxLength": 60 },
+        "tags": { "type": "array", "items": { "type": "string", "maxLength": 36 } },
+        "author": { "type": "string", "maxLength": 80 },
+        "readMinutes": { "type": "integer" },
+        "featured": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "isPublic": { "type": "boolean" },
+        "syndicationDomain": { "type": "string", "maxLength": 120 },
+        "sourceLabel": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "integer" },
+        "updatedAt": { "type": "integer" },
+        "publishedAt": { "type": "integer" }
+      },
+      "required": [
+        "ownerId",
+        "slug",
+        "title",
+        "excerpt",
+        "content",
+        "category",
+        "tags",
+        "author",
+        "readMinutes",
+        "featured",
+        "status",
+        "isPublic",
+        "createdAt",
+        "updatedAt",
+        "publishedAt"
+      ]
     }
   },
   "firestore": {
     "/ads/{adId}": {
       "schema": "AdItem",
       "description": "Publicly readable (when active and isPublic) ad stack items managed exclusively by the verified admin account."
+    },
+    "/blogPosts/{postId}": {
+      "schema": "BlogPost",
+      "description": "Publicly readable (when published and isPublic) blog articles managed exclusively by the verified admin account."
     },
     "/siteSettings/{settingId}": {
       "schema": "SiteSettings",

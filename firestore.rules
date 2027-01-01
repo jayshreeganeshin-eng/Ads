@@ -30,17 +30,42 @@ rules_version = '2';
 //         maxAdsPerPage (int 1..300), cardDensity ('comfortable'|'compact'),
 //         showHeroOnTop, showStreamSection, showParagraphAds, showEmptyPlaceholders,
 //         showFiltersBar, showAutoLoadScroll, showStatsStrip, showAdBadges,
-//         showResearchAds, showCompaniesAds, showAboutAds, showPreviewButton,
+//         showResearchAds, showCompaniesAds, showBlogAds, showAboutAds, showPreviewButton,
 //         wholeCardClickable, openInNewTab, showCtaFullWidth, autoAdvanceOnClick (all bool),
 //         defaultViewMode ('cards'|'table'), defaultCategory (string 1..60),
 //         defaultFormat (enum with 'all' + 9 formats), ctaDefaultLabel (string 1..40),
 //         clickHintText (string 0..80), heroEyebrow (string 0..80), heroTitle (string 0..120),
-//         heroSubtitle (string 0..400), streamTitle (string 0..80), activeNotice (string 0..240)
+//         heroSubtitle (string 0..400), streamTitle (string 0..80), activeNotice (string 0..240),
+//         blogSyndicationDomain (string 0..120)
+//
+//   Collection: /blogPosts/{postId}
+//     Required fields:
+//       - ownerId: string (immutable, 1..128, == request.auth.uid on create)
+//       - slug: string (2..90, lowercase letters, numbers, single hyphens)
+//       - title: string (1..140)
+//       - excerpt: string (1..360)
+//       - content: string (1..24000)
+//       - category: string (1..60)
+//       - tags: list of 0..10 strings (each 1..36)
+//       - author: string (1..80)
+//       - readMinutes: int (1..60)
+//       - featured: bool
+//       - status: string ('published' | 'draft')
+//       - isPublic: bool (must be false when status == 'draft')
+//       - createdAt: int (immutable, near server time on create)
+//       - updatedAt: int (>= createdAt, near server time on create/update)
+//       - publishedAt: int (> 0)
+//     Optional fields:
+//       - syndicationDomain: string (0..120)
+//       - sourceLabel: string (0..120)
 //
 // Access Matrix:
 //   - /ads/{adId}:
 //       get/list: public only when isPublic == true && status == 'active'; admin reads all
 //       create/update/delete: admin only (single verified Google email jayshreeganesh.in@gmail.com)
+//   - /blogPosts/{postId}:
+//       get/list: public only when isPublic == true && status == 'published'; admin reads all
+//       create/update/delete: admin only
 //   - /siteSettings/{settingId}:
 //       get: public for settingId == 'global' (non-PII site layout config); admin reads all
 //       list: admin only
@@ -85,6 +110,81 @@ service cloud.firestore {
         && url.size() >= 10
         && url.size() <= 2048
         && (url.matches("^https://[^/ ]+.*$") || url.matches("^http://[^/ ]+.*$"));
+    }
+
+    function isValidBlogSlug(slug) {
+      return slug is string
+        && slug.size() >= 2
+        && slug.size() <= 90
+        && slug.matches("^[a-z0-9]+(-[a-z0-9]+)*$");
+    }
+
+    function isValidBlogTag(tag) {
+      return tag is string && tag.size() >= 1 && tag.size() <= 36;
+    }
+
+    function areAllBlogTagsValid(tags) {
+      return tags is list
+        && tags.size() <= 10
+        && (tags.size() <= 0 || isValidBlogTag(tags[0]))
+        && (tags.size() <= 1 || isValidBlogTag(tags[1]))
+        && (tags.size() <= 2 || isValidBlogTag(tags[2]))
+        && (tags.size() <= 3 || isValidBlogTag(tags[3]))
+        && (tags.size() <= 4 || isValidBlogTag(tags[4]))
+        && (tags.size() <= 5 || isValidBlogTag(tags[5]))
+        && (tags.size() <= 6 || isValidBlogTag(tags[6]))
+        && (tags.size() <= 7 || isValidBlogTag(tags[7]))
+        && (tags.size() <= 8 || isValidBlogTag(tags[8]))
+        && (tags.size() <= 9 || isValidBlogTag(tags[9]));
+    }
+
+    function isValidBlogPost(data) {
+      return hasRequiredFields(data, [
+          'ownerId', 'slug', 'title', 'excerpt', 'content', 'category',
+          'tags', 'author', 'readMinutes', 'featured', 'status', 'isPublic',
+          'createdAt', 'updatedAt', 'publishedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'ownerId', 'slug', 'title', 'excerpt', 'content', 'category',
+          'tags', 'author', 'readMinutes', 'featured', 'status', 'isPublic',
+          'syndicationDomain', 'sourceLabel', 'createdAt', 'updatedAt', 'publishedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && isValidBlogSlug(data.slug)
+        && data.title is string
+        && data.title.trim().size() >= 1
+        && data.title.size() <= 140
+        && data.excerpt is string
+        && data.excerpt.trim().size() >= 1
+        && data.excerpt.size() <= 360
+        && data.content is string
+        && data.content.trim().size() >= 1
+        && data.content.size() <= 24000
+        && data.category is string
+        && data.category.trim().size() >= 1
+        && data.category.size() <= 60
+        && areAllBlogTagsValid(data.tags)
+        && data.author is string
+        && data.author.trim().size() >= 1
+        && data.author.size() <= 80
+        && data.readMinutes is int
+        && data.readMinutes >= 1
+        && data.readMinutes <= 60
+        && data.featured is bool
+        && data.status is string
+        && data.status in ['published', 'draft']
+        && data.isPublic is bool
+        && (data.status == 'published' || data.isPublic == false)
+        && (!('syndicationDomain' in data) || (data.syndicationDomain is string && data.syndicationDomain.size() <= 120))
+        && (!('sourceLabel' in data) || (data.sourceLabel is string && data.sourceLabel.size() <= 120))
+        && data.createdAt is int
+        && data.createdAt > 0
+        && data.updatedAt is int
+        && data.updatedAt >= data.createdAt
+        && data.publishedAt is int
+        && data.publishedAt > 0;
     }
 
     function isValidAdFormat(fmt) {
@@ -186,11 +286,12 @@ service cloud.firestore {
           'initialSlots', 'loadMoreStep', 'paragraphFrequency', 'maxAdsPerPage', 'cardDensity',
           'showHeroOnTop', 'showStreamSection', 'showParagraphAds', 'showEmptyPlaceholders',
           'showFiltersBar', 'showAutoLoadScroll', 'showStatsStrip', 'showAdBadges',
-          'showResearchAds', 'showCompaniesAds', 'showAboutAds', 'showPreviewButton',
+          'showResearchAds', 'showCompaniesAds', 'showBlogAds', 'showAboutAds', 'showPreviewButton',
           'defaultViewMode', 'defaultCategory', 'defaultFormat',
           'wholeCardClickable', 'openInNewTab', 'showCtaFullWidth', 'autoAdvanceOnClick',
           'ctaDefaultLabel', 'clickHintText',
-          'heroEyebrow', 'heroTitle', 'heroSubtitle', 'streamTitle', 'activeNotice'
+          'heroEyebrow', 'heroTitle', 'heroSubtitle', 'streamTitle', 'activeNotice',
+          'blogSyndicationDomain'
         ])
         && data.ownerId is string
         && data.ownerId.size() >= 1
@@ -232,6 +333,7 @@ service cloud.firestore {
         && (!('showAdBadges' in data) || data.showAdBadges is bool)
         && (!('showResearchAds' in data) || data.showResearchAds is bool)
         && (!('showCompaniesAds' in data) || data.showCompaniesAds is bool)
+        && (!('showBlogAds' in data) || data.showBlogAds is bool)
         && (!('showAboutAds' in data) || data.showAboutAds is bool)
         && (!('showPreviewButton' in data) || data.showPreviewButton is bool)
         && (!('wholeCardClickable' in data) || data.wholeCardClickable is bool)
@@ -247,7 +349,8 @@ service cloud.firestore {
         && (!('heroTitle' in data) || (data.heroTitle is string && data.heroTitle.size() <= 120))
         && (!('heroSubtitle' in data) || (data.heroSubtitle is string && data.heroSubtitle.size() <= 400))
         && (!('streamTitle' in data) || (data.streamTitle is string && data.streamTitle.size() <= 80))
-        && (!('activeNotice' in data) || (data.activeNotice is string && data.activeNotice.size() <= 240));
+        && (!('activeNotice' in data) || (data.activeNotice is string && data.activeNotice.size() <= 240))
+        && (!('blogSyndicationDomain' in data) || (data.blogSyndicationDomain is string && data.blogSyndicationDomain.size() <= 120));
     }
 
     function isValidSiteSettings(data) {
@@ -278,6 +381,23 @@ service cloud.firestore {
           || request.resource.data.cycleCount == resource.data.cycleCount + 1
           || request.resource.data.cycleCount == 0
         );
+      allow delete: if isAdmin();
+    }
+
+    match /blogPosts/{postId} {
+      allow get: if isAdmin()
+        || (resource != null && resource.data.get('isPublic', false) == true && resource.data.get('status', '') == 'published');
+      allow list: if isAdmin()
+        || (resource.data.isPublic == true && resource.data.status == 'published');
+      allow create: if isAdmin()
+        && request.resource.data.ownerId == request.auth.uid
+        && isNearServerTime(request.resource.data.createdAt)
+        && isNearServerTime(request.resource.data.updatedAt)
+        && isValidBlogPost(request.resource.data);
+      allow update: if isAdmin()
+        && isValidBlogPost(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && isNearServerTime(request.resource.data.updatedAt);
       allow delete: if isAdmin();
     }
 

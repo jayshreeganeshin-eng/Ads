@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>adsweb.blogpost.com — ads Blog</title>
+    <link>https://adsweb.cloud.run/blog</link>
+    <description>Verified 2026–2027 articles on AI slop, 22 ad companies &amp; Q3 2026 profits, beginner RPM math, privacy/bots, and cyclic ad stacks.</description>
+    <language>en-us</language>
+    <lastBuildDate>Fri, 01 Jan 2027 18:10:00 GMT</lastBuildDate>
+    <atom:link href="https://adsweb.cloud.run/rss.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>AI Slop in Digital Advertising: Verified 2026–2027 Data, Investigations &amp; Rules</title>
+      <link>https://adsweb.cloud.run/blog/ai-slop-digital-advertising-2027</link>
+      <guid isPermaLink="true">https://adsweb.cloud.run/blog/ai-slop-digital-advertising-2027</guid>
+      <pubDate>Fri, 01 Jan 2027 08:00:00 GMT</pubDate>
+      <category>AI Slop &amp; Quality</category>
+      <description>What TAG, ANA, Fiducia, NewsGuard, DoubleVerify, and 2026 disclosure laws actually proved about AI slop, MFA clones, viewability illusions, and brand waste.</description>
+    </item>
+    <item>
+      <title>22 Ad Companies Ranked Easy → Enterprise with Q3 2026 Profits (USD &amp; INR)</title>
+      <link>https://adsweb.cloud.run/blog/22-ad-companies-easy-to-enterprise-profits-2027</link>
+      <guid isPermaLink="true">https://adsweb.cloud.run/blog/22-ad-companies-easy-to-enterprise-profits-2027</guid>
+      <pubDate>Wed, 30 Dec 2026 10:00:00 GMT</pubDate>
+      <category>Ad Companies &amp; Profits</category>
+      <description>From zero-minimum starter networks (Adsterra, Monetag, HilltopAds) through AdSense, Raptive, and Mediavine up to Google, Meta, Amazon, AppLovin, and Taboola SEC profits.</description>
+    </item>
+    <item>
+      <title>Beginner&apos;s Guide to Online Ads: CPM, CPC, CPA, RPM &amp; Real India Math</title>
+      <link>https://adsweb.cloud.run/blog/beginners-guide-online-ads-cpm-cpc-rpm-india</link>
+      <guid isPermaLink="true">https://adsweb.cloud.run/blog/beginners-guide-online-ads-cpm-cpc-rpm-india</guid>
+      <pubDate>Mon, 28 Dec 2026 09:00:00 GMT</pubDate>
+      <category>Beginner Guides</category>
+      <description>Zero-jargon breakdown of how advertisers pay, how publishers actually earn their first $100 (₹9,353 INR), and why geography creates a 10×–30× revenue gap.</description>
+    </item>
+    <item>
+      <title>How Cyclic 1 → 2 → 3 → 1 Paragraph Ad Stacks &amp; Auto Format Detection Work</title>
+      <link>https://adsweb.cloud.run/blog/cyclic-paragraph-ad-stacks-auto-format-detection</link>
+      <guid isPermaLink="true">https://adsweb.cloud.run/blog/cyclic-paragraph-ad-stacks-auto-format-detection</guid>
+      <pubDate>Sat, 26 Dec 2026 12:00:00 GMT</pubDate>
+      <category>Ad Stack Engineering</category>
+      <description>Inside the architecture of adsweb.cloud.run: deterministic round-robin queues, 9 standardized ad unit detectors, clean inline embeds, gzip feeds, and zero-CLS containers.</description>
+    </item>
+    <item>
+      <title>Cookies, Ad Blockers &amp; Imperva 2026 Bot Traffic Myths Explained</title>
+      <link>https://adsweb.cloud.run/blog/cookies-ad-blockers-bot-traffic-2026-myths</link>
+      <guid isPermaLink="true">https://adsweb.cloud.run/blog/cookies-ad-blockers-bot-traffic-2026-myths</guid>
+      <pubDate>Tue, 22 Dec 2026 15:00:00 GMT</pubDate>
+      <category>Privacy &amp; Bot Traffic</category>
+      <description>Why third-party cookies did not vanish in Chrome, how ad blockers reshape open-web inventory, and why 53% of global web traffic is now automated.</description>
+    </item>
+  </channel>
+</rss>

@@ -9,6 +9,14 @@ import {
   buildRoundRobinQueue,
   filterAdsCollection
 } from './shared/adFormats.js';
+import {
+  BLOG_METADATA,
+  buildBloggerAtomXml,
+  buildRssXml,
+  filterBlogPosts,
+  renderBlogPostBloggerHtml,
+  renderBlogPostMarkdown
+} from './shared/blogData.js';
 import { FORMAT_SPECS } from './shared/researchData.js';
 import { SITE_CONFIG } from './shared/siteConfig.js';
 import {
@@ -28,7 +36,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const STARTED_AT = Date.now();
-const COMPRESSIBLE_RE = /^(?:text\/|application\/(?:json|xml|javascript|manifest\+json)|image\/svg\+xml)/i;
+const COMPRESSIBLE_RE = /^(?:text\/|application\/(?:json|xml|javascript|manifest\+json|rss\+xml|atom\+xml)|image\/svg\+xml)/i;
 
 function compressionMiddleware(req, res, next) {
   if (req.method === 'HEAD' || !/\bgzip\b/i.test(String(req.get('accept-encoding') || ''))) {
@@ -99,11 +107,12 @@ export function createApp({ rootDir = __dirname } = {}) {
     res.setHeader('Cache-Control', `public, max-age=${maxAge}, stale-while-revalidate=${maxAge * 2}`);
   };
 
-  // Public filtered & paginated live ads feed
+  // Public filtered & paginated live ads feed (omits blogPosts to stay compact)
   app.get('/api/public/ads.json', async (req, res) => {
     openCors(res, 15);
     try {
-      const data = await store.fetchPublicSnapshot();
+      const fullData = await store.fetchPublicSnapshot();
+      const { blogPosts: _omitBlog, ...data } = fullData;
       const rawCategory = typeof req.query.category === 'string' ? req.query.category.trim().slice(0, 60) : '';
       const rawFormat = typeof req.query.format === 'string' ? req.query.format.trim().toLowerCase().slice(0, 20) : '';
       const rawQuery = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 120) : '';
@@ -186,6 +195,134 @@ export function createApp({ rootDir = __dirname } = {}) {
     }
   });
 
+  // Public blog posts feed
+  app.get('/api/public/blog.json', async (req, res) => {
+    openCors(res, 60);
+    try {
+      const data = await store.fetchPublicSnapshot();
+      const allPosts = data.blogPosts || [];
+      const rawCategory = typeof req.query.category === 'string' ? req.query.category.trim().slice(0, 60) : '';
+      const rawTag = typeof req.query.tag === 'string' ? req.query.tag.trim().slice(0, 36) : '';
+      const rawQuery = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 120) : '';
+      const rawSort = typeof req.query.sort === 'string' ? req.query.sort.trim().toLowerCase() : 'newest';
+      const rawLimit = req.query.limit !== undefined ? Number.parseInt(String(req.query.limit), 10) : null;
+      const limitParam =
+        rawLimit !== null && Number.isFinite(rawLimit) ? Math.min(200, Math.max(1, rawLimit)) : null;
+      const rawOffset = req.query.offset !== undefined ? Number.parseInt(String(req.query.offset), 10) : 0;
+      const offsetParam = Number.isFinite(rawOffset) ? Math.max(0, rawOffset) : 0;
+
+      const matching = filterBlogPosts(allPosts, {
+        category: rawCategory || 'All',
+        tag: rawTag,
+        q: rawQuery,
+        sort: rawSort
+      });
+      const slice = matching.slice(offsetParam, limitParam !== null ? offsetParam + limitParam : undefined);
+      const syndicationDomain = data.settings?.blogSyndicationDomain || BLOG_METADATA.brandName;
+      const categories = Array.from(new Set(allPosts.map((p) => p.category))).sort();
+      const tags = Array.from(new Set(allPosts.flatMap((p) => p.tags || []))).sort();
+
+      res.json({
+        site: data.site,
+        syndicationDomain,
+        edition: BLOG_METADATA.edition,
+        totalPublished: allPosts.length,
+        blogLastModified: data.blogLastModified,
+        categories,
+        tags,
+        filters: {
+          category: rawCategory || 'All',
+          tag: rawTag,
+          q: rawQuery,
+          sort: rawSort
+        },
+        pagination: {
+          offset: offsetParam,
+          limit: limitParam ?? matching.length,
+          returned: slice.length,
+          totalMatching: matching.length,
+          hasMore: offsetParam + slice.length < matching.length
+        },
+        posts: slice
+      });
+    } catch (err) {
+      console.error('/api/public/blog.json failed:', err.message);
+      res.status(503).json({ error: 'Public blog feed temporarily unavailable' });
+    }
+  });
+
+  // Single published blog post lookup
+  app.get('/api/public/blog/:slug.json', async (req, res) => {
+    openCors(res, 60);
+    try {
+      const slug = String(req.params.slug || '').trim().toLowerCase();
+      const data = await store.fetchPublicSnapshot();
+      const found = (data.blogPosts || []).find((p) => p.slug === slug);
+      if (!found) {
+        res.status(404).json({ error: 'Blog post not found' });
+        return;
+      }
+      const syndicationDomain = data.settings?.blogSyndicationDomain || BLOG_METADATA.brandName;
+      const base = getBaseUrl(req);
+      const includeExport = req.query.includeExport === '1' || req.query.includeExport === 'true';
+      res.json({
+        site: data.site,
+        syndicationDomain,
+        canonicalUrl: `${base}/blog/${found.slug}`,
+        post: found,
+        ...(includeExport
+          ? {
+              bloggerHtml: renderBlogPostBloggerHtml(found, { siteOrigin: base, syndicationDomain }),
+              markdown: renderBlogPostMarkdown(found, { siteOrigin: base, syndicationDomain })
+            }
+          : {})
+      });
+    } catch (err) {
+      console.error('/api/public/blog/:slug.json failed:', err.message);
+      res.status(503).json({ error: 'Blog post lookup temporarily unavailable' });
+    }
+  });
+
+  // RSS 2.0 XML Feed for published blog posts
+  app.get('/rss.xml', async (req, res) => {
+    openCors(res, 300);
+    try {
+      const snap = await store.fetchPublicSnapshot();
+      const base = getBaseUrl(req);
+      const syndicationDomain = snap.settings?.blogSyndicationDomain || BLOG_METADATA.brandName;
+      res.type('application/rss+xml; charset=utf-8').send(
+        buildRssXml(snap.blogPosts || [], {
+          siteOrigin: base,
+          blogTitle: `${syndicationDomain} — ${snap.site || 'ads'} Blog`
+        })
+      );
+    } catch (err) {
+      console.error('/rss.xml failed:', err.message);
+      res.status(503).type('text/plain').send('RSS feed temporarily unavailable');
+    }
+  });
+
+  // Blogger / Blogspot Atom 1.0 XML import export
+  app.get('/api/public/blogger-export.xml', async (req, res) => {
+    openCors(res, 120);
+    try {
+      const snap = await store.fetchPublicSnapshot();
+      const base = getBaseUrl(req);
+      const syndicationDomain = snap.settings?.blogSyndicationDomain || BLOG_METADATA.brandName;
+      const xml = buildBloggerAtomXml(snap.blogPosts || [], {
+        siteOrigin: base,
+        syndicationDomain
+      });
+      if (req.query.download === '1' || req.query.download === 'true') {
+        res.setHeader('Content-Disposition', 'attachment; filename="adsweb-blogger-export.xml"');
+      }
+      res.type('application/atom+xml; charset=utf-8').send(xml);
+    } catch (err) {
+      console.error('/api/public/blogger-export.xml failed:', err.message);
+      res.status(503).type('text/plain').send('Blogger export temporarily unavailable');
+    }
+  });
+
   app.get('/api/public/research.json', (_req, res) => {
     openCors(res, 300);
     res.json(RESEARCH_PAYLOAD);
@@ -238,7 +375,8 @@ export function createApp({ rootDir = __dirname } = {}) {
         invalidatedAt: new Date().toISOString(),
         serverTimeMs: Date.now(),
         totalActiveAds: snap.totalActiveAds,
-        totalStackedLinks: snap.totalStackedLinks
+        totalStackedLinks: snap.totalStackedLinks,
+        totalPublishedPosts: snap.totalPublishedPosts
       });
     } catch (err) {
       console.error('/api/admin/cache/invalidate failed:', err.message);
@@ -268,9 +406,14 @@ export function createApp({ rootDir = __dirname } = {}) {
     res.type('text/plain').send(buildRobotsTxt(getBaseUrl(req)));
   });
 
-  app.get('/sitemap.xml', (req, res) => {
+  app.get('/sitemap.xml', async (req, res) => {
     openCors(res, 3600);
-    res.type('application/xml').send(buildSitemapXml(getBaseUrl(req)));
+    try {
+      const snap = await store.fetchPublicSnapshot();
+      res.type('application/xml').send(buildSitemapXml(getBaseUrl(req), snap));
+    } catch {
+      res.type('application/xml').send(buildSitemapXml(getBaseUrl(req)));
+    }
   });
 
   app.get('/llms.txt', async (req, res) => {
@@ -308,7 +451,7 @@ export function createApp({ rootDir = __dirname } = {}) {
     });
   });
 
-  // Redirect legacy research & companies aliases cleanly to canonical paths
+  // Redirect legacy aliases cleanly to canonical paths
   for (const alias of SITE_CONFIG.researchAliases) {
     app.get(alias, (_req, res) => {
       res.redirect(301, '/researches');
@@ -317,6 +460,11 @@ export function createApp({ rootDir = __dirname } = {}) {
   for (const alias of SITE_CONFIG.companiesAliases || []) {
     app.get(alias, (_req, res) => {
       res.redirect(301, '/companies');
+    });
+  }
+  for (const alias of SITE_CONFIG.blogAliases || []) {
+    app.get(alias, (_req, res) => {
+      res.redirect(301, '/blog');
     });
   }
 
@@ -351,7 +499,7 @@ export function createApp({ rootDir = __dirname } = {}) {
     );
   }
 
-  app.use((req, res) => {
+  app.use(async (req, res) => {
     if (req.path.startsWith('/api/')) {
       res.status(404).json({ error: 'Not found' });
       return;
@@ -361,14 +509,27 @@ export function createApp({ rootDir = __dirname } = {}) {
       return;
     }
     const clean = (req.path || '/').replace(/\/+$/, '') || '/';
+    let snap = null;
+    let isKnownBlogPost = false;
+    if (clean.startsWith('/blog/')) {
+      try {
+        snap = await store.fetchPublicSnapshot();
+        const slug = clean.slice('/blog/'.length).toLowerCase();
+        isKnownBlogPost = (snap.blogPosts || []).some((p) => p.slug === slug);
+      } catch {
+        isKnownBlogPost = false;
+      }
+    }
     const known =
       clean === '/' ||
       clean === '/researches' ||
       clean === '/companies' ||
+      clean === '/blog' ||
+      isKnownBlogPost ||
       clean === '/about' ||
       clean === '/admin';
     res.setHeader('Cache-Control', clean === '/admin' ? 'no-store' : 'no-cache');
-    res.status(known ? 200 : 404).type('html').send(renderRouteHtml(baseIndexHtml, clean, getBaseUrl(req)));
+    res.status(known ? 200 : 404).type('html').send(renderRouteHtml(baseIndexHtml, clean, getBaseUrl(req), snap));
   });
 
   return app;

@@ -88,12 +88,12 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
       <section className="hero">
         <div className="container">
           <div className="hero-eyebrow">
-            Page 4 of 4 · About “{cfg.siteName || 'ads'}” &amp; Brand System
+            Page 5 of 5 · About “{cfg.siteName || 'ads'}” &amp; Brand System
           </div>
           <h1>About this open advertising stack and cyclic paragraph engine.</h1>
           <p className="hero-lead">
             Learn why this website exists, how unlimited ads rotate evenly between every paragraph
-            across all four public pages, and how crawlers and AI agents access{' '}
+            across all five public pages, and how crawlers and AI agents access{' '}
             {SITE_CONFIG.openFeeds.length} open feeds alongside {REPORT_METADATA.totalSources} verified
             sources.
           </p>
@@ -106,6 +106,9 @@ export function AboutPage({ snapshot, globalPointer, settings: propSettings, onN
             </button>
             <button type="button" className="btn" onClick={() => onNavigate('/companies')}>
               Browse Ad's Companies
+            </button>
+            <button type="button" className="btn" onClick={() => onNavigate('/blog')}>
+              Open Blog
             </button>
             <a href="#feeds" className="btn btn-ghost">
               Jump to Open Feeds →

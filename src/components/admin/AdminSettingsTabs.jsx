@@ -184,6 +184,10 @@ export function AdminLayoutTab({
             <div><strong>Ads on Companies Page <ModifiedPill show={isMod('showCompaniesAds')} /></strong><span>Show cyclic ad slots inside <code>/companies</code>.</span></div>
           </label>
           <label className="toggle-row">
+            <input type="checkbox" checked={Boolean(settings.showBlogAds)} onChange={(e) => updateSetting('showBlogAds', e.target.checked)} />
+            <div><strong>Ads on Blog Pages <ModifiedPill show={isMod('showBlogAds')} /></strong><span>Show cyclic ad slots inside <code>/blog</code> and article views.</span></div>
+          </label>
+          <label className="toggle-row">
             <input type="checkbox" checked={Boolean(settings.showAboutAds)} onChange={(e) => updateSetting('showAboutAds', e.target.checked)} />
             <div><strong>Ads on About Page <ModifiedPill show={isMod('showAboutAds')} /></strong><span>Show cyclic ad slots inside <code>/about</code>.</span></div>
           </label>
@@ -388,6 +392,13 @@ export function AdminBehaviorTab({
               <ModifiedPill show={isMod('activeNotice')} />
             </div>
             <input id="c-notice" className="input" maxLength={240} value={settings.activeNotice} onChange={(e) => updateSetting('activeNotice', e.target.value)} placeholder="e.g. Updated January 2027 rotating offers live now." />
+          </div>
+          <div className="field" style={{ gridColumn: '1 / -1' }}>
+            <div className="label-row">
+              <label htmlFor="c-blog-domain">Blog Syndication / Blogger Target Domain</label>
+              <ModifiedPill show={isMod('blogSyndicationDomain')} />
+            </div>
+            <input id="c-blog-domain" className="input mono" maxLength={120} value={settings.blogSyndicationDomain || ''} onChange={(e) => updateSetting('blogSyndicationDomain', e.target.value)} placeholder="adsweb.blogpost.com" />
           </div>
         </div>
       </div>

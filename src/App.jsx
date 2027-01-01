@@ -3,6 +3,7 @@ import { Menu, X } from 'lucide-react';
 import { AdsPage } from './pages/AdsPage';
 import { ResearchesPage } from './pages/ResearchesPage';
 import { CompaniesPage } from './pages/CompaniesPage';
+import { BlogPage } from './pages/BlogPage';
 import { AboutPage } from './pages/AboutPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { REPORT_METADATA } from '../shared/researchData.js';
@@ -18,18 +19,21 @@ function normalizePath(p) {
   if (SITE_CONFIG.companiesAliases?.includes(clean)) {
     return '/companies';
   }
+  if (SITE_CONFIG.blogAliases?.includes(clean)) {
+    return '/blog';
+  }
   return clean;
 }
 
 function NotFoundPage({ onNavigate }) {
   return (
     <section className="section">
-      <div className="container" style={{ maxWidth: '600px', textAlign: 'center', padding: '48px 16px' }}>
+      <div className="container" style={{ maxWidth: '640px', textAlign: 'center', padding: '48px 16px' }}>
         <div className="section-kicker">Error 404</div>
         <h1>Page not found</h1>
         <p>
           The requested page does not exist. Jump back to the unlimited ad stack, read the 2026–2027
-          research report, browse Ad's Companies, or learn how the platform works.
+          research report, browse Ad's Companies, explore the Blog, or learn how the platform works.
         </p>
         <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
           <button type="button" className="btn btn-primary" onClick={() => onNavigate('/')}>
@@ -40,6 +44,9 @@ function NotFoundPage({ onNavigate }) {
           </button>
           <button type="button" className="btn" onClick={() => onNavigate('/companies')}>
             Ad's Companies
+          </button>
+          <button type="button" className="btn" onClick={() => onNavigate('/blog')}>
+            Blog
           </button>
           <button type="button" className="btn" onClick={() => onNavigate('/about')}>
             About
@@ -126,6 +133,7 @@ export function App() {
 
   const settings = snapshot.settings || DEFAULT_SETTINGS;
   const isAdminRoute = route === '/admin';
+  const isBlogRoute = route === '/blog' || route.startsWith('/blog/');
   const isAutoCycling =
     autoCycleOverride !== null ? autoCycleOverride : settings.rotationMode === 'auto-cycle';
 
@@ -199,6 +207,10 @@ export function App() {
       setMeta('meta[name="twitter:title"]', 'content', title);
       setMeta('meta[name="twitter:description"]', 'content', pageDef.description);
       setMeta('link[rel="canonical"]', 'href', canonicalUrl);
+    } else if (route.startsWith('/blog/')) {
+      setMeta('meta[name="robots"]', 'content', 'index, follow');
+      setMeta('meta[property="og:url"]', 'content', canonicalUrl);
+      setMeta('link[rel="canonical"]', 'href', canonicalUrl);
     } else {
       const title = `Page Not Found — ${siteName}`;
       const desc = 'The requested page does not exist.';
@@ -235,7 +247,7 @@ export function App() {
 
   const globalPointer = Math.max(0, (settings.globalPointer || 0) + pointerOffset);
   const isKnownPublicRoute =
-    route === '/' || route === '/researches' || route === '/companies' || route === '/about';
+    route === '/' || route === '/researches' || route === '/companies' || isBlogRoute || route === '/about';
   const showGlobalNotice = !isAdminRoute && isKnownPublicRoute && route !== '/' && Boolean(settings.activeNotice);
 
   return (
@@ -269,7 +281,7 @@ export function App() {
             {menuOpen ? <X size={18} /> : <Menu size={18} />}
           </button>
 
-          {/* Strictly 4 public pages — Admin Panel is hidden */}
+          {/* 5 public pages — Admin Panel remains hidden at /admin */}
           <nav
             id="primary-navigation"
             className={`main-nav ${menuOpen ? 'open' : ''}`}
@@ -307,6 +319,17 @@ export function App() {
               }}
             >
               Ad's Companies
+            </a>
+            <a
+              href="/blog"
+              className={`nav-link ${isBlogRoute ? 'active' : ''}`}
+              aria-current={isBlogRoute ? 'page' : undefined}
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/blog');
+              }}
+            >
+              Blog
             </a>
             <a
               href="/about"
@@ -349,6 +372,14 @@ export function App() {
             <ResearchesPage snapshot={snapshot} globalPointer={globalPointer} settings={settings} />
           ) : route === '/companies' ? (
             <CompaniesPage snapshot={snapshot} globalPointer={globalPointer} settings={settings} onNavigate={navigate} />
+          ) : isBlogRoute ? (
+            <BlogPage
+              route={route}
+              snapshot={snapshot}
+              globalPointer={globalPointer}
+              settings={settings}
+              onNavigate={navigate}
+            />
           ) : route === '/about' ? (
             <AboutPage snapshot={snapshot} globalPointer={globalPointer} settings={settings} onNavigate={navigate} />
           ) : route === '/' ? (
@@ -377,13 +408,13 @@ export function App() {
                   <img src="/logo-mark.svg" alt="" width="30" height="30" className="brand-logo-img" />
                   <span>{settings.siteName || 'ads'}</span>
                   <span className="slot-hint mono" style={{ fontWeight: 500 }}>
-                    {SITE_CONFIG.cyclePattern} · Stack &amp; Research
+                    {SITE_CONFIG.cyclePattern} · Stack &amp; Blog
                   </span>
                 </div>
                 <p style={{ maxWidth: '46ch', fontSize: '0.88rem' }}>
                   Unlimited rotating paragraph ad stacks (<code>{SITE_CONFIG.cyclePattern}</code>) paired with
-                  verified 2026–2027 research on how advertising companies work, Easy-to-Enterprise
-                  ad network comparisons, and how AI slop impacts digital media.
+                  verified 2026–2027 research, Easy-to-Enterprise ad networks, and Blog articles formatted
+                  for <code>{settings.blogSyndicationDomain || SITE_CONFIG.blogSyndicationDomain}</code>.
                 </p>
               </div>
 
@@ -393,6 +424,7 @@ export function App() {
                   <li><a href="/" onClick={(e) => { e.preventDefault(); navigate('/'); }}>Ads</a></li>
                   <li><a href="/researches" onClick={(e) => { e.preventDefault(); navigate('/researches'); }}>Ad's Research</a></li>
                   <li><a href="/companies" onClick={(e) => { e.preventDefault(); navigate('/companies'); }}>Ad's Companies</a></li>
+                  <li><a href="/blog" onClick={(e) => { e.preventDefault(); navigate('/blog'); }}>Blog</a></li>
                   <li><a href="/about" onClick={(e) => { e.preventDefault(); navigate('/about'); }}>About</a></li>
                 </ul>
               </div>
@@ -410,7 +442,7 @@ export function App() {
             </div>
 
             <div className="footer-bottom">
-              <span>© 2026–2027 {settings.siteName || 'ads'} — Open Advertising Stack &amp; Research Publication</span>
+              <span>© 2026–2027 {settings.siteName || 'ads'} — Open Advertising Stack, Blog &amp; Research Publication</span>
               <span className="mono">
                 Cyclic Pattern: {SITE_CONFIG.cyclePattern} · {REPORT_METADATA.totalSources} Cited Sources
               </span>

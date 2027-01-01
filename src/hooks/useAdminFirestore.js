@@ -7,6 +7,8 @@ import { OperationType, db, formatFirestoreError, logFirestoreError } from '../f
 export function useAdminFirestore({ isAdmin, userKey, getIdToken, onRefreshPublic, flash }) {
   const [ads, setAds] = useState([]);
   const [adsLoading, setAdsLoading] = useState(false);
+  const [blogPosts, setBlogPosts] = useState([]);
+  const [blogLoading, setBlogLoading] = useState(false);
   const [settingsOwnerId, setSettingsOwnerId] = useState(null);
   const [savedSettings, setSavedSettings] = useState({ ...DEFAULT_SETTINGS });
   const [settings, setSettings] = useState({ ...DEFAULT_SETTINGS });
@@ -77,6 +79,8 @@ export function useAdminFirestore({ isAdmin, userKey, getIdToken, onRefreshPubli
     if (!isAdmin) {
       setAds([]);
       setAdsLoading(false);
+      setBlogPosts([]);
+      setBlogLoading(false);
       setSettingsOwnerId(null);
       setSavedSettings({ ...DEFAULT_SETTINGS });
       setSettings({ ...DEFAULT_SETTINGS });
@@ -87,6 +91,7 @@ export function useAdminFirestore({ isAdmin, userKey, getIdToken, onRefreshPubli
     }
 
     setAdsLoading(true);
+    setBlogLoading(true);
     const unsubAds = onSnapshot(
       collection(db, 'ads'),
       (snap) => {
@@ -101,6 +106,22 @@ export function useAdminFirestore({ isAdmin, userKey, getIdToken, onRefreshPubli
         setAdsLoading(false);
         flash('error', formatFirestoreError(err));
         logFirestoreError(err, OperationType.LIST, 'ads');
+      }
+    );
+
+    const unsubBlog = onSnapshot(
+      collection(db, 'blogPosts'),
+      (snap) => {
+        const rows = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => (Number(b.featured) - Number(a.featured)) || ((Number(b.publishedAt) || 0) - (Number(a.publishedAt) || 0)));
+        setBlogPosts(rows);
+        setBlogLoading(false);
+        setLastSyncedAt(Date.now());
+      },
+      (err) => {
+        setBlogLoading(false);
+        logFirestoreError(err, OperationType.LIST, 'blogPosts');
       }
     );
 
@@ -128,6 +149,7 @@ export function useAdminFirestore({ isAdmin, userKey, getIdToken, onRefreshPubli
 
     return () => {
       unsubAds();
+      unsubBlog();
       unsubSettings();
     };
   }, [isAdmin, userKey, flash, fetchDiagnostics]);
@@ -156,6 +178,8 @@ export function useAdminFirestore({ isAdmin, userKey, getIdToken, onRefreshPubli
   return {
     ads,
     adsLoading,
+    blogPosts,
+    blogLoading,
     settingsOwnerId,
     savedSettings,
     settings,

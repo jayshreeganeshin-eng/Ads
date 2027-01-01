@@ -303,7 +303,7 @@ export function CompaniesPage({ snapshot, globalPointer, settings: propSettings,
       <section className="hero">
         <div className="container">
           <div className="hero-eyebrow">
-            Page 3 of 4 · {COMPANIES_METADATA.edition} · {COMPANIES_METADATA.totalCompanies} Companies · {COMPANIES_METADATA.totalSources} Verified Sources
+            Page 3 of 5 · {COMPANIES_METADATA.edition} · {COMPANIES_METADATA.totalCompanies} Companies · {COMPANIES_METADATA.totalSources} Verified Sources
           </div>
           <h1>Ad's Companies: Easy-to-High Earnings, Real Profits &amp; Requirements.</h1>
           <div className="editorial-flow" style={{ marginTop: '12px' }}>

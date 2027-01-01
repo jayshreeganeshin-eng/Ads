@@ -48,6 +48,18 @@ import {
   getBaseUrl,
   renderRouteHtml
 } from '../server/feeds.js';
+import {
+  BUILTIN_BLOG_POSTS,
+  buildBloggerAtomXml,
+  buildRssXml,
+  filterBlogPosts,
+  isValidBlogSlug,
+  mergeBlogPosts,
+  parseBlogBlocks,
+  renderBlogPostBloggerHtml,
+  slugifyBlogTitle,
+  validateBlogPostDraft
+} from '../shared/blogData.js';
 import { createApp } from '../server.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -63,7 +75,7 @@ test('adminAuth requires exact email and emailVerified === true', () => {
   assert.equal(isAuthorizedAdminUser(null), false);
 });
 
-test('normalizeSettings enforces bounds, showCompaniesAds, and permanent locked invariants', () => {
+test('normalizeSettings enforces bounds, showCompaniesAds, showBlogAds, blogSyndicationDomain, and permanent locked invariants', () => {
   const n = normalizeSettings({
     siteName: '  My Ads  ',
     autoCycleSeconds: 1,
@@ -76,6 +88,8 @@ test('normalizeSettings enforces bounds, showCompaniesAds, and permanent locked 
     showFiltersBar: true,
     showAdBadges: true,
     showCompaniesAds: false,
+    showBlogAds: false,
+    blogSyndicationDomain: '  https://myblog.blogspot.com/  ',
     openInNewTab: false,
     defaultFormat: 'VIDEO'
   });
@@ -91,17 +105,22 @@ test('normalizeSettings enforces bounds, showCompaniesAds, and permanent locked 
   assert.equal(n.showFiltersBar, false);
   assert.equal(n.showAdBadges, false);
   assert.equal(n.showCompaniesAds, false);
+  assert.equal(n.showBlogAds, false);
+  assert.equal(typeof n.blogSyndicationDomain, 'string');
+  assert.ok(n.blogSyndicationDomain.includes('myblog.blogspot.com'));
   assert.equal(n.openInNewTab, true);
   assert.equal(n.defaultFormat, 'video');
 
   const payload = buildSettingsPayload(n, 'owner-uid');
   assert.equal(payload.showCompaniesAds, false);
+  assert.equal(payload.showBlogAds, false);
+  assert.equal(payload.blogSyndicationDomain, n.blogSyndicationDomain);
 
   const modified = getModifiedSettingKeys(
-    { ...DEFAULT_SETTINGS, initialSlots: 24, cardDensity: 'compact', showCompaniesAds: false },
+    { ...DEFAULT_SETTINGS, initialSlots: 24, cardDensity: 'compact', showCompaniesAds: false, showBlogAds: false },
     DEFAULT_SETTINGS
   );
-  assert.deepEqual(modified.sort(), ['cardDensity', 'initialSlots', 'showCompaniesAds']);
+  assert.deepEqual(modified.sort(), ['cardDensity', 'initialSlots', 'showBlogAds', 'showCompaniesAds']);
 });
 
 test('URL validation suggests https:// prefix and normalizes scheme', () => {
@@ -175,6 +194,82 @@ test('researchData and companiesData metadata counts and uniqueness invariants h
   assert.equal(COMPANIES_METADATA.totalSources, COMPANIES_SOURCES.length);
   assert.equal(new Set(AD_COMPANIES.map((c) => c.id)).size, AD_COMPANIES.length);
   assert.equal(new Set(COMPANIES_SOURCES.map((s) => s.url)).size, COMPANIES_SOURCES.length);
+});
+
+test('blogData built-ins, validation, merging, parsing, XSS escaping, and XML exporters work safely', () => {
+  assert.equal(BUILTIN_BLOG_POSTS.length, 5);
+  assert.equal(new Set(BUILTIN_BLOG_POSTS.map((p) => p.slug)).size, BUILTIN_BLOG_POSTS.length);
+  for (const post of BUILTIN_BLOG_POSTS) {
+    assert.equal(isValidBlogSlug(post.slug), true, `Invalid built-in slug: ${post.slug}`);
+    assert.ok(validateBlogPostDraft(post).valid, `Invalid built-in post: ${post.slug}`);
+  }
+
+  assert.equal(slugifyBlogTitle('AI Slop: 2027 Guide! (India)'), 'ai-slop-2027-guide-india');
+  assert.equal(isValidBlogSlug('bad slug!'), false);
+  assert.equal(isValidBlogSlug('a'), false);
+  assert.equal(validateBlogPostDraft({ title: '', content: '', category: '' }).valid, false);
+
+  const overridden = mergeBlogPosts([
+    {
+      id: 'override-1',
+      slug: BUILTIN_BLOG_POSTS[0].slug,
+      title: 'Overridden Title',
+      excerpt: 'Updated excerpt',
+      content: '## Heading\n\nUpdated body',
+      category: 'AI Slop & Quality',
+      status: 'published',
+      isPublic: true,
+      publishedAt: Date.now()
+    },
+    {
+      id: 'hidden-2',
+      slug: BUILTIN_BLOG_POSTS[1].slug,
+      title: 'Hidden Draft',
+      content: 'Draft body',
+      category: 'Ad Companies & Profits',
+      status: 'draft',
+      isPublic: false,
+      publishedAt: Date.now()
+    }
+  ]);
+  assert.equal(overridden.length, 4);
+  assert.equal(overridden.find((p) => p.slug === BUILTIN_BLOG_POSTS[0].slug)?.title, 'Overridden Title');
+  assert.equal(overridden.some((p) => p.slug === BUILTIN_BLOG_POSTS[1].slug), false);
+
+  const withDrafts = mergeBlogPosts(
+    [{ slug: BUILTIN_BLOG_POSTS[1].slug, title: 'Hidden Draft', content: 'Draft', category: 'Ad Companies & Profits', status: 'draft' }],
+    BUILTIN_BLOG_POSTS,
+    { includeDrafts: true }
+  );
+  assert.equal(withDrafts.length, 5);
+
+  const filtered = filterBlogPosts(BUILTIN_BLOG_POSTS, { category: 'Beginner Guides', q: 'india', sort: 'title' });
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].slug, 'beginners-guide-online-ads-cpm-cpc-rpm-india');
+
+  const blocks = parseBlogBlocks('## Intro\n\nHello **world** with `code`.\n\n- Item 1\n- Item 2\n\n> Quote here\n\n### Sub');
+  assert.deepEqual(blocks.map((b) => b.type), ['h2', 'paragraph', 'list', 'quote', 'h3']);
+
+  const xssPost = {
+    ...BUILTIN_BLOG_POSTS[0],
+    title: 'Test <script>alert(1)</script>',
+    excerpt: 'Safe "quote" & <img src=x onerror=alert(1)>',
+    content: '## Safe <b>H2</b>\n\nBody <script>evil()</script> **bold** `tag`'
+  };
+  const bloggerHtml = renderBlogPostBloggerHtml(xssPost, { siteOrigin: 'https://adsweb.cloud.run', syndicationDomain: 'adsweb.blogpost.com' });
+  assert.equal(bloggerHtml.includes('<script>'), false);
+  assert.equal(bloggerHtml.includes('&lt;script&gt;'), true);
+  assert.equal(bloggerHtml.includes('<strong>bold</strong>'), true);
+
+  const atomXml = buildBloggerAtomXml([xssPost], { siteOrigin: 'https://adsweb.cloud.run', syndicationDomain: 'adsweb.blogpost.com' });
+  assert.match(atomXml, /<feed xmlns="http:\/\/www\.w3\.org\/2005\/Atom">/);
+  assert.match(atomXml, /blogger\/2008\/kind#post/);
+  assert.equal(atomXml.includes('<script>'), false);
+
+  const rssXml = buildRssXml([xssPost], { siteOrigin: 'https://adsweb.cloud.run' });
+  assert.match(rssXml, /<rss version="2\.0"/);
+  assert.match(rssXml, /\/blog\/ai-slop-digital-advertising-2027/);
+  assert.equal(rssXml.includes('<script>'), false);
 });
 
 test('feeds helpers handle IPv6 host, dynamic llms.txt company list, sitemap lastmod, and route HTML', () => {
@@ -277,6 +372,9 @@ test('Express server endpoints, gzip compression, security headers, weak ETag, a
       assert.equal(weakCached.status, 304);
     }
 
+    const adsJson = await adsRes.json();
+    assert.equal('blogPosts' in adsJson, false);
+
     const filteredRes = await fetch(`${base}/api/public/ads.json?limit=5&offset=0&format=banner`);
     assert.equal(filteredRes.status, 200);
     const filteredJson = await filteredRes.json();
@@ -285,6 +383,64 @@ test('Express server endpoints, gzip compression, security headers, weak ETag, a
 
     const missingAd = await fetch(`${base}/api/public/ads/does-not-exist.json`);
     assert.equal(missingAd.status, 404);
+
+    // Public Blog API, single-post export, RSS 2.0 & Blogger Atom XML
+    const blogFeedRes = await fetch(`${base}/api/public/blog.json`);
+    assert.equal(blogFeedRes.status, 200);
+    assert.equal(blogFeedRes.headers.get('access-control-allow-origin'), '*');
+    const blogFeed = await blogFeedRes.json();
+    assert.equal(blogFeed.totalPublished, 5);
+    assert.equal(blogFeed.syndicationDomain, 'adsweb.blogpost.com');
+    assert.equal(blogFeed.posts.length, 5);
+
+    const blogFilteredRes = await fetch(`${base}/api/public/blog.json?category=Beginner+Guides&limit=1&offset=0`);
+    assert.equal(blogFilteredRes.status, 200);
+    const blogFiltered = await blogFilteredRes.json();
+    assert.equal(blogFiltered.posts.length, 1);
+    assert.equal(blogFiltered.pagination.totalMatching, 1);
+
+    const singleBlogRes = await fetch(`${base}/api/public/blog/ai-slop-digital-advertising-2027.json?includeExport=1`);
+    assert.equal(singleBlogRes.status, 200);
+    const singleBlog = await singleBlogRes.json();
+    assert.equal(singleBlog.post.slug, 'ai-slop-digital-advertising-2027');
+    assert.match(singleBlog.bloggerHtml, /Blogger \/ Blogspot/);
+    assert.match(singleBlog.markdown, /canonical:/);
+
+    const missingBlogApi = await fetch(`${base}/api/public/blog/does-not-exist.json`);
+    assert.equal(missingBlogApi.status, 404);
+
+    const rssRes = await fetch(`${base}/rss.xml`);
+    assert.equal(rssRes.status, 200);
+    assert.match(rssRes.headers.get('content-type') || '', /rss\+xml/);
+    const rssText = await rssRes.text();
+    assert.match(rssText, /<rss version="2\.0"/);
+    assert.match(rssText, /ai-slop-digital-advertising-2027/);
+
+    const bloggerRes = await fetch(`${base}/api/public/blogger-export.xml?download=1`);
+    assert.equal(bloggerRes.status, 200);
+    assert.match(bloggerRes.headers.get('content-type') || '', /atom\+xml/);
+    assert.match(bloggerRes.headers.get('content-disposition') || '', /adsweb-blogger-export\.xml/);
+    const bloggerText = await bloggerRes.text();
+    assert.match(bloggerText, /<feed xmlns="http:\/\/www\.w3\.org\/2005\/Atom">/);
+
+    const blogAlias = await fetch(`${base}/blogpost`, { redirect: 'manual' });
+    assert.equal(blogAlias.status, 301);
+    assert.equal(blogAlias.headers.get('location'), '/blog');
+
+    const blogIndexHtml = await fetch(`${base}/blog`);
+    assert.equal(blogIndexHtml.status, 200);
+    const blogIndexText = await blogIndexHtml.text();
+    assert.match(blogIndexText, /Blog/);
+    assert.match(blogIndexText, /rel="canonical" href="[^"]*\/blog"/);
+
+    const blogPostHtml = await fetch(`${base}/blog/ai-slop-digital-advertising-2027`);
+    assert.equal(blogPostHtml.status, 200);
+    const blogPostText = await blogPostHtml.text();
+    assert.match(blogPostText, /"@type":"BlogPosting"/);
+    assert.match(blogPostText, /og:type" content="article"/);
+
+    const missingBlogHtml = await fetch(`${base}/blog/unknown-post-slug`);
+    assert.equal(missingBlogHtml.status, 404);
 
     // Verify gzip compression works cleanly using Node built-in zlib
     const gzRes = await new Promise((resolve, reject) => {
@@ -334,7 +490,7 @@ test('Express server endpoints, gzip compression, security headers, weak ETag, a
     const metaRes = await fetch(`${base}/api/public/meta.json`);
     const meta = await metaRes.json();
     assert.ok(meta.stackModel.supportedQueryFilters.includes('format'));
-    assert.equal(meta.pages.length, 4);
+    assert.equal(meta.pages.length, 5);
     assert.ok(meta.botPolicy.companiesJsonFeed.endsWith('/api/public/companies.json'));
 
     const robots = await fetch(`${base}/robots.txt`);
@@ -344,12 +500,16 @@ test('Express server endpoints, gzip compression, security headers, weak ETag, a
     const sitemapText = await sitemap.text();
     assert.match(sitemapText, /<urlset/);
     assert.match(sitemapText, /\/companies<\/loc>/);
+    assert.match(sitemapText, /\/blog\/ai-slop-digital-advertising-2027<\/loc>/);
+    assert.match(sitemapText, /\/rss\.xml<\/loc>/);
 
     const llms = await fetch(`${base}/llms.txt`);
     assert.equal(llms.status, 200);
     const llmsText = await llms.text();
     assert.match(llmsText, /Ad's Companies/);
     assert.match(llmsText, /PropellerAds/);
+    assert.match(llmsText, /ai-slop-digital-advertising-2027/);
+    assert.match(llmsText, /rss\.xml/);
 
     const aliasRes = await fetch(`${base}/research`, { redirect: 'manual' });
     assert.equal(aliasRes.status, 301);

@@ -148,7 +148,7 @@ export function ResearchesPage({ snapshot, globalPointer, settings: propSettings
       <section className="hero">
         <div className="container">
           <div className="hero-eyebrow">
-            Page 2 of 4 · {REPORT_METADATA.edition} · {REPORT_METADATA.totalSources} Verified Sources
+            Page 2 of 5 · {REPORT_METADATA.edition} · {REPORT_METADATA.totalSources} Verified Sources
           </div>
           <h1>Ad's Research: AI Slop, how ad companies work, and global monetization.</h1>
           <p className="hero-lead">

@@ -45,6 +45,7 @@ export const DEFAULT_SETTINGS = {
   showAdBadges: false,
   showResearchAds: true,
   showCompaniesAds: true,
+  showBlogAds: true,
   showAboutAds: true,
   showPreviewButton: true,
   defaultViewMode: 'cards',
@@ -59,13 +60,14 @@ export const DEFAULT_SETTINGS = {
   ctaDefaultLabel: 'Open Offer',
   clickHintText: 'Tap anywhere on this card to open',
 
-  // Editable copy / notices
-  heroEyebrow: 'Page 1 of 4 · Unlimited Cyclic Ad Stream',
+  // Editable copy / notices / blog syndication
+  heroEyebrow: 'Page 1 of 5 · Unlimited Cyclic Ad Stream',
   heroTitle: 'Rotating ad stacks with automatic format detection.',
   heroSubtitle:
-    'Built on the 1 Paragraph = 1 Ad model. Ads cycle sequentially (1 → 2 → 3 → 1) between every paragraph on all four public pages and stream endlessly above via infinite scroll.',
+    'Built on the 1 Paragraph = 1 Ad model. Ads cycle sequentially (1 → 2 → 3 → 1) between every paragraph on all five public pages and stream endlessly above via infinite scroll.',
   streamTitle: 'Live cyclic ad stream',
-  activeNotice: ''
+  activeNotice: '',
+  blogSyndicationDomain: 'adsweb.blogpost.com'
 };
 
 export const LOCKED_SETTINGS = Object.freeze({
@@ -93,6 +95,7 @@ export const SETTINGS_PRESETS = [
       showParagraphAds: true,
       showResearchAds: true,
       showCompaniesAds: true,
+      showBlogAds: true,
       showAboutAds: true,
       showAutoLoadScroll: true,
       showEmptyPlaceholders: true
@@ -114,6 +117,7 @@ export const SETTINGS_PRESETS = [
       showParagraphAds: true,
       showResearchAds: true,
       showCompaniesAds: true,
+      showBlogAds: true,
       showAboutAds: true,
       showAutoLoadScroll: true
     }
@@ -134,6 +138,7 @@ export const SETTINGS_PRESETS = [
       showParagraphAds: true,
       showResearchAds: true,
       showCompaniesAds: true,
+      showBlogAds: true,
       showAboutAds: true,
       showAutoLoadScroll: false
     }
@@ -232,6 +237,7 @@ export function normalizeSettings(raw = {}) {
     showAdBadges: LOCKED_SETTINGS.showAdBadges,
     showResearchAds: pickBool(s.showResearchAds, DEFAULT_SETTINGS.showResearchAds),
     showCompaniesAds: pickBool(s.showCompaniesAds, DEFAULT_SETTINGS.showCompaniesAds),
+    showBlogAds: pickBool(s.showBlogAds, DEFAULT_SETTINGS.showBlogAds),
     showAboutAds: pickBool(s.showAboutAds, DEFAULT_SETTINGS.showAboutAds),
     showPreviewButton: pickBool(s.showPreviewButton, DEFAULT_SETTINGS.showPreviewButton),
     defaultViewMode: s.defaultViewMode === 'table' ? 'table' : 'cards',
@@ -260,7 +266,9 @@ export function normalizeSettings(raw = {}) {
     streamTitle:
       typeof s.streamTitle === 'string' ? s.streamTitle.trim().slice(0, 80) : DEFAULT_SETTINGS.streamTitle,
     activeNotice:
-      typeof s.activeNotice === 'string' ? s.activeNotice.trim().slice(0, 240) : ''
+      typeof s.activeNotice === 'string' ? s.activeNotice.trim().slice(0, 240) : '',
+    blogSyndicationDomain:
+      pickStr(s.blogSyndicationDomain, 120, DEFAULT_SETTINGS.blogSyndicationDomain) || DEFAULT_SETTINGS.blogSyndicationDomain
   };
 }
 
@@ -272,8 +280,9 @@ export function getModifiedSettingKeys(current, saved) {
 
 export const SITE_CONFIG = {
   defaultName: 'ads',
-  tagline: 'Cyclic Ad Stacks & 2026–2027 Industry Research',
+  tagline: 'Cyclic Ad Stacks, Blog & 2026–2027 Industry Research',
   canonicalOrigin: 'https://adsweb.cloud.run',
+  blogSyndicationDomain: 'adsweb.blogpost.com',
   cyclePattern: '1 → 2 → 3 → 1',
   cyclePatternAscii: '1 -> 2 -> 3 -> 1',
   rule: '1 Paragraph = 1 Ad Slot (Unlimited Cyclic Stream)',
@@ -311,6 +320,16 @@ export const SITE_CONFIG = {
         'Compare 22 advertising companies ordered from Easy (Adsterra, Monetag, HilltopAds) to High / Enterprise (Google Ads, Meta, Amazon APS, The Trade Desk, AppLovin, Magnite, PubMatic) with entry requirements, payouts, step-by-step mechanics, and verified revenue worth.'
     },
     {
+      id: 'blog',
+      name: 'Blog',
+      path: '/blog',
+      priority: '0.9',
+      changefreq: 'daily',
+      title: 'Blog — adsweb.blogpost.com Articles, Guides & Blogger Export | ads',
+      description:
+        'Verified 2026–2027 blog posts on AI slop, 22 ad companies & Q3 2026 profits, beginner RPM math in USD/INR, cyclic paragraph ad stacks, and privacy/bot traffic—with RSS 2.0 and Blogger/Blogspot XML & HTML export.'
+    },
+    {
       id: 'about',
       name: 'About',
       path: '/about',
@@ -323,12 +342,16 @@ export const SITE_CONFIG = {
   ],
   researchAliases: ['/researchs', '/research', '/adsresearchs', '/adsresearches'],
   companiesAliases: ['/company', '/ad-companies', '/ads-companies', '/networks'],
+  blogAliases: ['/blogpost', '/blogposts', '/posts', '/articles', '/blogspot'],
   openFeeds: [
     { label: 'robots.txt', path: '/robots.txt', kind: 'Text', desc: 'Permanent Allow: / policy for all crawlers & AI agents.' },
-    { label: 'sitemap.xml', path: '/sitemap.xml', kind: 'XML', desc: 'XML sitemap listing all 4 public pages and structured feeds.' },
-    { label: 'llms.txt', path: '/llms.txt', kind: 'Markdown', desc: 'Concise AI-agent overview, verified highlights, and active ads summary.' },
-    { label: 'llms-full.txt', path: '/llms-full.txt', kind: 'Markdown', desc: 'Full 2026–2027 research digest, companies summary, 44 sources, and live JSON ad queue.' },
+    { label: 'sitemap.xml', path: '/sitemap.xml', kind: 'XML', desc: 'XML sitemap listing all 5 public pages, blog posts, and feeds.' },
+    { label: 'rss.xml', path: '/rss.xml', kind: 'RSS', desc: 'RSS 2.0 feed for all published blog posts (adsweb.blogpost.com).' },
+    { label: 'blogger-export.xml', path: '/api/public/blogger-export.xml', kind: 'Atom', desc: 'Ready-to-import Blogger / Blogspot Atom XML export of published posts.' },
+    { label: 'llms.txt', path: '/llms.txt', kind: 'Markdown', desc: 'Concise AI-agent overview, verified highlights, blog index, and active ads summary.' },
+    { label: 'llms-full.txt', path: '/llms-full.txt', kind: 'Markdown', desc: 'Full 2026–2027 research digest, companies summary, 44 sources, blog digest, and live JSON ad queue.' },
     { label: 'ads.json API', path: '/api/public/ads.json', kind: 'JSON', desc: 'Open-CORS live cyclic stack queue with filtering & pagination.' },
+    { label: 'blog.json API', path: '/api/public/blog.json', kind: 'JSON', desc: 'Published blog posts with ?category=, ?tag=, ?q=, ?limit=, ?offset= filters.' },
     { label: 'research.json API', path: '/api/public/research.json', kind: 'JSON', desc: 'Structured plain-English guide, 2026–2027 data, glossary & 44 sources.' },
     { label: 'companies.json API', path: '/api/public/companies.json', kind: 'JSON', desc: '22 ad companies ordered Easy → Enterprise with requirements, mechanics & revenue.' },
     { label: 'formats.json API', path: '/api/public/formats.json', kind: 'JSON', desc: 'Standardized metadata for all 9 auto-detected ad formats.' },

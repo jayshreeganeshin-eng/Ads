@@ -13,6 +13,10 @@ import {
   isValidHttpUrl,
   resolveFormat
 } from '../shared/adFormats.js';
+import {
+  BUILTIN_BLOG_POSTS,
+  mergeBlogPosts
+} from '../shared/blogData.js';
 import { DEFAULT_SETTINGS, SITE_CONFIG, normalizeSettings } from '../shared/siteConfig.js';
 
 const CACHE_TTL_MS = 5_000;
@@ -85,6 +89,8 @@ export function createSnapshotStore(rootDir) {
       lm: payload.lastModified,
       c: payload.totalActiveAds,
       l: payload.totalStackedLinks,
+      b: payload.totalPublishedPosts,
+      bm: payload.blogLastModified,
       s: payload.settings
     });
     return `"${crypto.createHash('sha1').update(basis).digest('hex').slice(0, 16)}"`;
@@ -93,6 +99,7 @@ export function createSnapshotStore(rootDir) {
   async function loadSnapshotFromFirestore() {
     const now = Date.now();
     let ads = [];
+    let rawBlogPosts = [];
     let settings = { ...DEFAULT_SETTINGS };
     let settingsUpdatedAt = 0;
     let readOk = !db;
@@ -101,14 +108,22 @@ export function createSnapshotStore(rootDir) {
 
     if (db) {
       try {
-        const [adsSnap, settingsSnap] = await Promise.all([
+        const [adsSnap, settingsSnap, blogSnap] = await Promise.all([
           db
             .collection('ads')
             .where('isPublic', '==', true)
             .where('status', '==', 'active')
             .limit(300)
             .get(),
-          db.collection('siteSettings').doc('global').get()
+          db.collection('siteSettings').doc('global').get(),
+          db
+            .collection('blogPosts')
+            .limit(200)
+            .get()
+            .catch((blogErr) => {
+              console.warn('Firestore blogPosts read failed (using built-in posts):', blogErr.message);
+              return null;
+            })
         ]);
         readOk = true;
 
@@ -116,6 +131,13 @@ export function createSnapshotStore(rootDir) {
           const rawSettings = settingsSnap.data() || {};
           settingsUpdatedAt = Number(rawSettings.updatedAt) || 0;
           settings = normalizeSettings(rawSettings);
+        }
+
+        if (blogSnap) {
+          rawBlogPosts = blogSnap.docs.map((docSnap) => ({
+            id: docSnap.id,
+            ...(docSnap.data() || {})
+          }));
         }
 
         ads = adsSnap.docs
@@ -166,6 +188,8 @@ export function createSnapshotStore(rootDir) {
       }
     }
 
+    const blogPosts = mergeBlogPosts(rawBlogPosts, BUILTIN_BLOG_POSTS, { includeDrafts: false });
+    const maxBlogUpdatedAt = blogPosts.reduce((max, p) => Math.max(max, Number(p.updatedAt) || 0), 0);
     const totalStackedLinks = ads.reduce((sum, a) => sum + a.links.length, 0);
     const { formatCounts, categoryCounts } = computeAggregates(ads);
     const maxAdUpdatedAt = ads.reduce((max, a) => Math.max(max, Number(a.updatedAt) || 0), 0);
@@ -181,12 +205,15 @@ export function createSnapshotStore(rootDir) {
       settings,
       totalActiveAds: ads.length,
       totalStackedLinks,
+      totalPublishedPosts: blogPosts.length,
+      blogLastModified: maxBlogUpdatedAt > 0 ? new Date(maxBlogUpdatedAt).toISOString() : null,
       formatCounts,
       categoryCounts,
       cyclePattern: SITE_CONFIG.cyclePatternAscii,
       lastModified: lastModifiedMs > 0 ? new Date(lastModifiedMs).toISOString() : null,
       updatedAt: new Date(lastModifiedMs > 0 ? lastModifiedMs : now).toISOString(),
       ads,
+      blogPosts,
       combinedRoundRobinQueue: buildRoundRobinQueue(ads, settings.globalPointer)
     };
 

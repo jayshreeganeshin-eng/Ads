@@ -23,7 +23,7 @@ import { DEFAULT_SETTINGS } from '../../shared/siteConfig.js';
 const INTRO_PARAGRAPHS = [
   'Welcome to the live Ads page—built specifically to display unlimited rotating paragraph ad slots arranged in a repeating 1 → 2 → 3 → 1 cyclic stack.',
   'Every active campaign rotates evenly across both paragraph breaks and the infinite-scroll feed above, automatically classifying banners, rectangles, squares, skyscrapers, fullscreen interstitials, popups, native cards, video placements, and smartlinks.',
-  'Scroll down continuously to load additional cyclic batches without limit, or click into Ad’s Research, Ad’s Companies, and About to inspect every benchmark alongside live inline placements.'
+  'Scroll down continuously to load additional cyclic batches without limit, or click into Ad’s Research, Ad’s Companies, Blog, and About to inspect every benchmark and article alongside live inline placements.'
 ];
 
 const AUTO_SCROLL_SOFT_CAP = 120;
