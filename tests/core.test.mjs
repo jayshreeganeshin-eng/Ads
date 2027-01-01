@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 import { isAuthorizedAdminEmail, isAuthorizedAdminUser } from '../shared/adminAuth.js';
@@ -21,11 +24,30 @@ import {
   validateHttpUrl
 } from '../shared/adFormats.js';
 import {
+  AD_GLOSSARY,
+  COUNTRIES,
+  PLATFORMS,
+  REPORT_METADATA,
+  SOURCES_LIST
+} from '../shared/researchData.js';
+import {
+  AD_COMPANIES,
+  COMPANIES_METADATA,
+  COMPANIES_SOURCES
+} from '../shared/companiesData.js';
+import {
   buildLiveStackPositionMap,
+  buildSettingsPayload,
   computeAdminStats,
   parseBulkBlocks,
   validateAdDraft
 } from '../src/components/admin/adminConstants.js';
+import {
+  buildLlmsTxt,
+  buildSitemapXml,
+  getBaseUrl,
+  renderRouteHtml
+} from '../server/feeds.js';
 import { createApp } from '../server.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -41,7 +63,7 @@ test('adminAuth requires exact email and emailVerified === true', () => {
   assert.equal(isAuthorizedAdminUser(null), false);
 });
 
-test('normalizeSettings enforces bounds and permanent locked invariants', () => {
+test('normalizeSettings enforces bounds, showCompaniesAds, and permanent locked invariants', () => {
   const n = normalizeSettings({
     siteName: '  My Ads  ',
     autoCycleSeconds: 1,
@@ -53,6 +75,7 @@ test('normalizeSettings enforces bounds and permanent locked invariants', () => 
     showHeroOnTop: true,
     showFiltersBar: true,
     showAdBadges: true,
+    showCompaniesAds: false,
     openInNewTab: false,
     defaultFormat: 'VIDEO'
   });
@@ -67,11 +90,18 @@ test('normalizeSettings enforces bounds and permanent locked invariants', () => 
   assert.equal(n.showHeroOnTop, false);
   assert.equal(n.showFiltersBar, false);
   assert.equal(n.showAdBadges, false);
+  assert.equal(n.showCompaniesAds, false);
   assert.equal(n.openInNewTab, true);
   assert.equal(n.defaultFormat, 'video');
 
-  const modified = getModifiedSettingKeys({ ...DEFAULT_SETTINGS, initialSlots: 24, cardDensity: 'compact' }, DEFAULT_SETTINGS);
-  assert.deepEqual(modified.sort(), ['cardDensity', 'initialSlots']);
+  const payload = buildSettingsPayload(n, 'owner-uid');
+  assert.equal(payload.showCompaniesAds, false);
+
+  const modified = getModifiedSettingKeys(
+    { ...DEFAULT_SETTINGS, initialSlots: 24, cardDensity: 'compact', showCompaniesAds: false },
+    DEFAULT_SETTINGS
+  );
+  assert.deepEqual(modified.sort(), ['cardDensity', 'initialSlots', 'showCompaniesAds']);
 });
 
 test('URL validation suggests https:// prefix and normalizes scheme', () => {
@@ -133,6 +163,44 @@ test('compareAds, buildRoundRobinQueue, buildCyclicStream, and filterAdsCollecti
   assert.equal(filtered[0].id, 'a');
 });
 
+test('researchData and companiesData metadata counts and uniqueness invariants hold', () => {
+  assert.equal(REPORT_METADATA.totalSources, SOURCES_LIST.length);
+  assert.equal(REPORT_METADATA.totalGlossaryTerms, AD_GLOSSARY.length);
+  assert.equal(REPORT_METADATA.totalPlatforms, PLATFORMS.length);
+  assert.equal(REPORT_METADATA.totalCountries, COUNTRIES.length);
+  assert.equal(new Set(SOURCES_LIST.map((s) => s.url)).size, SOURCES_LIST.length);
+  assert.deepEqual(SOURCES_LIST.map((s) => s.id), Array.from({ length: SOURCES_LIST.length }, (_, i) => i + 1));
+
+  assert.equal(COMPANIES_METADATA.totalCompanies, AD_COMPANIES.length);
+  assert.equal(COMPANIES_METADATA.totalSources, COMPANIES_SOURCES.length);
+  assert.equal(new Set(AD_COMPANIES.map((c) => c.id)).size, AD_COMPANIES.length);
+  assert.equal(new Set(COMPANIES_SOURCES.map((s) => s.url)).size, COMPANIES_SOURCES.length);
+});
+
+test('feeds helpers handle IPv6 host, dynamic llms.txt company list, sitemap lastmod, and route HTML', () => {
+  const mkReq = (headers) => ({
+    protocol: 'https',
+    get: (k) => headers[k.toLowerCase()]
+  });
+  assert.equal(getBaseUrl(mkReq({ host: '[::1]:8080', 'x-forwarded-proto': 'http' })), 'http://[::1]:8080');
+  assert.equal(getBaseUrl(mkReq({ host: 'evil/path?x=1' })), 'https://adsweb.cloud.run');
+
+  const llms = buildLlmsTxt('https://adsweb.cloud.run', { site: 'ads', totalActiveAds: 0, totalStackedLinks: 0, ads: [] });
+  for (const company of AD_COMPANIES) {
+    assert.ok(llms.includes(company.name), `Missing company in llms.txt: ${company.name}`);
+  }
+
+  const sitemap = buildSitemapXml('https://adsweb.cloud.run');
+  assert.match(sitemap, new RegExp(`<lastmod>${REPORT_METADATA.lastUpdated}</lastmod>`));
+
+  const template = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+  const companiesHtml = renderRouteHtml(template, '/companies', 'https://adsweb.cloud.run');
+  assert.match(companiesHtml, /Ad's Companies/);
+  assert.match(companiesHtml, /rel="canonical" href="https:\/\/adsweb\.cloud\.run\/companies"/);
+  const adminHtml = renderRouteHtml(template, '/admin', 'https://adsweb.cloud.run');
+  assert.match(adminHtml, /noindex, nofollow/);
+});
+
 test('adminConstants validation, bulk parser, stats, and live stack map', () => {
   const draft = validateAdDraft({
     paragraph: 'Promo copy',
@@ -166,9 +234,25 @@ test('adminConstants validation, bulk parser, stats, and live stack map', () => 
   assert.equal(stackMap.has('2'), false);
 });
 
-test('Express server endpoints, security headers, ETag, and admin auth guards', async () => {
+test('Express server endpoints, gzip compression, security headers, weak ETag, and admin auth guards', async () => {
   const prevProject = process.env.FIREBASE_PROJECT_ID;
-  const app = createApp({ rootDir });
+  const prevDb = process.env.FIRESTORE_DATABASE_ID;
+  delete process.env.FIREBASE_PROJECT_ID;
+  delete process.env.FIRESTORE_DATABASE_ID;
+
+  // Use isolated dir without firebase-applet-config.json so tests run fast offline without ADC
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ads-test-'));
+  const distSrc = path.join(rootDir, 'dist');
+  const tmpDist = path.join(tmpRoot, 'dist');
+  if (fs.existsSync(path.join(distSrc, 'index.html'))) {
+    fs.mkdirSync(tmpDist, { recursive: true });
+    fs.copyFileSync(path.join(distSrc, 'index.html'), path.join(tmpDist, 'index.html'));
+  } else {
+    fs.mkdirSync(tmpDist, { recursive: true });
+    fs.copyFileSync(path.join(rootDir, 'index.html'), path.join(tmpDist, 'index.html'));
+  }
+
+  const app = createApp({ rootDir: tmpRoot });
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
@@ -186,8 +270,11 @@ test('Express server endpoints, security headers, ETag, and admin auth guards', 
     assert.equal(adsRes.headers.get('access-control-allow-origin'), '*');
     const etag = adsRes.headers.get('etag');
     if (etag) {
-      const cached = await fetch(`${base}/api/public/ads.json`, { headers: { 'If-None-Match': etag } });
+      const strong = etag.replace(/^W\//i, '');
+      const cached = await fetch(`${base}/api/public/ads.json`, { headers: { 'If-None-Match': strong } });
       assert.equal(cached.status, 304);
+      const weakCached = await fetch(`${base}/api/public/ads.json`, { headers: { 'If-None-Match': `W/${strong}` } });
+      assert.equal(weakCached.status, 304);
     }
 
     const filteredRes = await fetch(`${base}/api/public/ads.json?limit=5&offset=0&format=banner`);
@@ -199,8 +286,18 @@ test('Express server endpoints, security headers, ETag, and admin auth guards', 
     const missingAd = await fetch(`${base}/api/public/ads/does-not-exist.json`);
     assert.equal(missingAd.status, 404);
 
-    const researchRes = await fetch(`${base}/api/public/research.json`);
-    const research = await researchRes.json();
+    // Verify gzip compression works cleanly using Node built-in zlib
+    const gzRes = await new Promise((resolve, reject) => {
+      const req = http.get(`${base}/api/public/research.json`, { headers: { 'Accept-Encoding': 'gzip' } }, (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+      });
+      req.on('error', reject);
+    });
+    assert.equal(gzRes.status, 200);
+    assert.equal(gzRes.headers['content-encoding'], 'gzip');
+    const research = JSON.parse(zlib.gunzipSync(gzRes.body).toString('utf8'));
     assert.equal(research.sources.length, 44);
     assert.equal(research.glossary.length, research.metadata.totalGlossaryTerms);
     assert.ok(Array.isArray(research.beginnerGuideCards) && research.beginnerGuideCards.length === 4);
@@ -250,7 +347,9 @@ test('Express server endpoints, security headers, ETag, and admin auth guards', 
 
     const llms = await fetch(`${base}/llms.txt`);
     assert.equal(llms.status, 200);
-    assert.match(await llms.text(), /Ad's Companies/);
+    const llmsText = await llms.text();
+    assert.match(llmsText, /Ad's Companies/);
+    assert.match(llmsText, /PropellerAds/);
 
     const aliasRes = await fetch(`${base}/research`, { redirect: 'manual' });
     assert.equal(aliasRes.status, 301);
@@ -265,7 +364,11 @@ test('Express server endpoints, security headers, ETag, and admin auth guards', 
     const badApi = await fetch(`${base}/api/unknown`);
     assert.equal(badApi.status, 404);
   } finally {
-    process.env.FIREBASE_PROJECT_ID = prevProject;
+    if (prevProject === undefined) delete process.env.FIREBASE_PROJECT_ID;
+    else process.env.FIREBASE_PROJECT_ID = prevProject;
+    if (prevDb === undefined) delete process.env.FIRESTORE_DATABASE_ID;
+    else process.env.FIRESTORE_DATABASE_ID = prevDb;
     await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });

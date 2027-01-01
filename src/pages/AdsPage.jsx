@@ -17,7 +17,7 @@ import {
   buildCyclicStream,
   compareAds,
   resolveFormat
-} from '../utils/adFormats';
+} from '../../shared/adFormats.js';
 import { DEFAULT_SETTINGS } from '../../shared/siteConfig.js';
 
 const INTRO_PARAGRAPHS = [
@@ -129,6 +129,7 @@ export function AdsPage({
   const handleLinkClick = (slotNumber) => {
     if (cfg.autoAdvanceOnClick !== false) {
       const t = setTimeout(() => {
+        clickTimersRef.current = clickTimersRef.current.filter((id) => id !== t);
         setCardOffsets((prev) => ({ ...prev, [slotNumber]: (prev[slotNumber] || 0) + 1 }));
       }, 150);
       clickTimersRef.current.push(t);

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Lock, RotateCcw, Save, Sparkles } from 'lucide-react';
-import { FORMAT_META } from '../../utils/adFormats';
+import { FORMAT_META } from '../../../shared/adFormats.js';
 import { SETTINGS_BOUNDS, SETTINGS_PRESETS } from '../../../shared/siteConfig.js';
 
 function ModifiedPill({ show }) {
@@ -178,6 +178,10 @@ export function AdminLayoutTab({
           <label className="toggle-row">
             <input type="checkbox" checked={Boolean(settings.showResearchAds)} onChange={(e) => updateSetting('showResearchAds', e.target.checked)} />
             <div><strong>Ads on Research Page <ModifiedPill show={isMod('showResearchAds')} /></strong><span>Show cyclic ad slots inside <code>/researches</code>.</span></div>
+          </label>
+          <label className="toggle-row">
+            <input type="checkbox" checked={Boolean(settings.showCompaniesAds)} onChange={(e) => updateSetting('showCompaniesAds', e.target.checked)} />
+            <div><strong>Ads on Companies Page <ModifiedPill show={isMod('showCompaniesAds')} /></strong><span>Show cyclic ad slots inside <code>/companies</code>.</span></div>
           </label>
           <label className="toggle-row">
             <input type="checkbox" checked={Boolean(settings.showAboutAds)} onChange={(e) => updateSetting('showAboutAds', e.target.checked)} />
@@ -383,7 +387,7 @@ export function AdminBehaviorTab({
               <label htmlFor="c-notice">Optional Global Notice Banner (blank = hidden)</label>
               <ModifiedPill show={isMod('activeNotice')} />
             </div>
-            <input id="c-notice" className="input" maxLength={240} value={settings.activeNotice} onChange={(e) => updateSetting('activeNotice', e.target.value)} placeholder="e.g. Updated December 2026 rotating offers live now." />
+            <input id="c-notice" className="input" maxLength={240} value={settings.activeNotice} onChange={(e) => updateSetting('activeNotice', e.target.value)} placeholder="e.g. Updated January 2027 rotating offers live now." />
           </div>
         </div>
       </div>

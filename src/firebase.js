@@ -11,6 +11,7 @@ import firebaseConfig from '../firebase-applet-config.json';
 import { ADMIN_EMAIL } from '../shared/adminAuth.js';
 
 export { ADMIN_EMAIL };
+export const FIREBASE_PROJECT_ID = firebaseConfig.projectId || '';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);

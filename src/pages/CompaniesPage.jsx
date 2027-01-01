@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -67,6 +67,11 @@ export function CompaniesPage({ snapshot, globalPointer, settings: propSettings,
   const cfg = { ...DEFAULT_SETTINGS, ...(propSettings || snapshot?.settings || {}) };
   const showAds = cfg.showCompaniesAds !== false && cfg.showParagraphAds !== false;
   const freq = Math.max(1, Number(cfg.paragraphFrequency) || 1);
+  const scrollTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+  }, []);
 
   const [difficultyFilter, setDifficultyFilter] = useState('all');
   const [roleFilter, setRoleFilter] = useState('all');
@@ -614,7 +619,8 @@ export function CompaniesPage({ snapshot, globalPointer, settings: propSettings,
                       onClick={() => {
                         setViewMode('cards');
                         setExpandedIds((prev) => new Set([...prev, c.id]));
-                        setTimeout(() => {
+                        if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+                        scrollTimerRef.current = setTimeout(() => {
                           document.getElementById(`company-${c.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                         }, 60);
                       }}
@@ -728,8 +734,9 @@ export function CompaniesPage({ snapshot, globalPointer, settings: propSettings,
             <div className="editorial-pair">
               <p className="editorial-paragraph">
                 Only publicly traded ad companies publish audited revenue in SEC filings. Private
-                networks (Adsterra, Monetag, HilltopAds, Raptive, Mediavine, Ezoic, MGID, RevContent,
-                Carbon/EthicalAds) are honestly labeled as undisclosed above rather than guessed.
+                networks (Adsterra, Monetag, HilltopAds, PropellerAds, RevContent, Media.net,
+                Journey by Mediavine, MGID, Carbon Ads &amp; EthicalAds, Raptive, Mediavine, and
+                Ezoic) are honestly labeled as undisclosed above rather than guessed.
               </p>
               {maybeRenderSlot()}
             </div>

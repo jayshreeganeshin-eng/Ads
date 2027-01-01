@@ -10,7 +10,7 @@ import {
   PRICING_MODELS_EXPLAINED,
   PRIVACY_ADBLOCK_BOTS_2026,
   WORKED_EXAMPLES
-} from '../../data/researchData';
+} from '../../../shared/researchData.js';
 
 export function BeginnerStartHere({ maybeRenderSlot }) {
   return (
@@ -328,7 +328,7 @@ export function PrivacyBotsAdblockSection({ maybeRenderSlot }) {
 
 export function ResearchFaqSection({ maybeRenderSlot }) {
   const [query, setQuery] = useState('');
-  const [openIdx, setOpenIdx] = useState(0);
+  const [openQuestion, setOpenQuestion] = useState(BEGINNER_FAQ[0]?.q || '');
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -371,15 +371,15 @@ export function ResearchFaqSection({ maybeRenderSlot }) {
           <div className="empty-state">No questions match “{query}”.</div>
         ) : (
           <div className="faq-list">
-            {filtered.map((item, idx) => {
-              const isOpen = openIdx === idx;
+            {filtered.map((item) => {
+              const isOpen = openQuestion === item.q;
               return (
                 <div key={item.q} className="card faq-item">
                   <button
                     type="button"
                     className="faq-trigger"
                     aria-expanded={isOpen}
-                    onClick={() => setOpenIdx(isOpen ? -1 : idx)}
+                    onClick={() => setOpenQuestion(isOpen ? '' : item.q)}
                   >
                     <span>{item.q}</span>
                     {isOpen ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}

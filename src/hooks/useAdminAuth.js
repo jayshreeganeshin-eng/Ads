@@ -25,6 +25,9 @@ export function useAdminAuth() {
         uid: refreshed.uid,
         email: refreshed.email,
         emailVerified: refreshed.emailVerified,
+        isAnonymous: refreshed.isAnonymous,
+        tenantId: refreshed.tenantId,
+        providerData: refreshed.providerData,
         displayName: refreshed.displayName,
         photoURL: refreshed.photoURL,
         getIdToken: (...args) => refreshed.getIdToken(...args)

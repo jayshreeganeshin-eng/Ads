@@ -109,7 +109,7 @@ export function getBaseUrl(req) {
   const rawProto = String(req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
   const proto = rawProto === 'http' ? 'http' : 'https';
   const rawHost = String(req.get('x-forwarded-host') || req.get('host') || '').split(',')[0].trim();
-  const safeHost = /^[a-z0-9.-]+(:\d{1,5})?$/i.test(rawHost) ? rawHost : 'adsweb.cloud.run';
+  const safeHost = /^([a-z0-9.-]+|\[[a-f0-9:]+\])(:\d{1,5})?$/i.test(rawHost) ? rawHost : 'adsweb.cloud.run';
   return `${proto}://${safeHost}`;
 }
 
@@ -118,7 +118,7 @@ export function buildMetaPayload(base, snap) {
     name: snap.site || SITE_CONFIG.defaultName,
     tagline: SITE_CONFIG.tagline,
     description:
-      `Open-access advertising stack displaying unlimited cyclic paragraph ad slots (1 -> 2 -> 3 -> 1) across all 4 public pages alongside Ad's Research (${REPORT_METADATA.totalSources} cited sources) and Ad's Companies (${AD_COMPANIES.length} platforms from Easy to High/Enterprise).`,
+      `Open-access advertising stack displaying unlimited cyclic paragraph ad slots (1 -> 2 -> 3 -> 1) across all 4 public pages alongside Ad's Research (${SOURCES_LIST.length} cited sources) and Ad's Companies (${AD_COMPANIES.length} platforms from Easy to High/Enterprise).`,
     logo: {
       markSvg: `${base}/logo-mark.svg`,
       lightSvg: `${base}/logo-light.svg`,
@@ -171,19 +171,27 @@ Sitemap: ${base}/sitemap.xml
 
 export function buildSitemapXml(base) {
   const today = new Date().toISOString().slice(0, 10);
+  const researchDate = REPORT_METADATA.lastUpdated || today;
+  const companiesDate = COMPANIES_METADATA.lastUpdated || today;
+  const pageDate = (path) => {
+    if (path === '/researches') return researchDate;
+    if (path === '/companies') return companiesDate;
+    return today;
+  };
   const urls = [
     ...SITE_CONFIG.publicPages.map((p) => ({
       loc: `${base}${p.path}`,
       priority: p.priority,
-      changefreq: p.changefreq
+      changefreq: p.changefreq,
+      lastmod: pageDate(p.path)
     })),
-    { loc: `${base}/llms.txt`, priority: '0.6', changefreq: 'daily' },
-    { loc: `${base}/llms-full.txt`, priority: '0.6', changefreq: 'weekly' },
-    { loc: `${base}/api/public/ads.json`, priority: '0.5', changefreq: 'hourly' },
-    { loc: `${base}/api/public/research.json`, priority: '0.7', changefreq: 'weekly' },
-    { loc: `${base}/api/public/companies.json`, priority: '0.7', changefreq: 'weekly' },
-    { loc: `${base}/api/public/formats.json`, priority: '0.5', changefreq: 'monthly' },
-    { loc: `${base}/api/public/meta.json`, priority: '0.5', changefreq: 'weekly' }
+    { loc: `${base}/llms.txt`, priority: '0.6', changefreq: 'daily', lastmod: today },
+    { loc: `${base}/llms-full.txt`, priority: '0.6', changefreq: 'weekly', lastmod: researchDate },
+    { loc: `${base}/api/public/ads.json`, priority: '0.5', changefreq: 'hourly', lastmod: today },
+    { loc: `${base}/api/public/research.json`, priority: '0.7', changefreq: 'weekly', lastmod: researchDate },
+    { loc: `${base}/api/public/companies.json`, priority: '0.7', changefreq: 'weekly', lastmod: companiesDate },
+    { loc: `${base}/api/public/formats.json`, priority: '0.5', changefreq: 'monthly', lastmod: researchDate },
+    { loc: `${base}/api/public/meta.json`, priority: '0.5', changefreq: 'weekly', lastmod: today }
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -191,7 +199,7 @@ ${urls
   .map(
     (u) => `  <url>
     <loc>${escapeXml(u.loc)}</loc>
-    <lastmod>${today}</lastmod>
+    <lastmod>${u.lastmod}</lastmod>
     <changefreq>${u.changefreq}</changefreq>
     <priority>${u.priority}</priority>
   </url>`
@@ -201,14 +209,15 @@ ${urls
 }
 
 export function buildLlmsTxt(base, snap) {
+  const companyNames = AD_COMPANIES.map((c) => (c.id === 'adsterra' ? `${c.name} [often searched as TerraAds]` : c.name)).join(', ');
   return `# ${snap.site || SITE_CONFIG.defaultName} — Unlimited Rotating Ad Stacks, Ad's Research & Ad's Companies
 
 Open-access advertising stack and research publication designed to show unlimited rotating paragraph-based ad slots (${SITE_CONFIG.cyclePatternAscii}) between every paragraph across all 4 public pages.
 
 ## Public Pages (4)
 - [Ads](${base}/): Unlimited infinite-scroll cyclic ad stack with clean inline live ad embeds and bottom overview metrics.
-- [Ad's Research](${base}/researches): ${REPORT_METADATA.edition} research covering AI slop, how ad companies & RTB auctions work, interactive charts, regulation timeline, compliance checklist, RPM calculator, ${PLATFORMS.length} ad platforms, ${COUNTRIES.length} Tier 1-3 countries, ${AD_GLOSSARY.length} glossary terms, and ${REPORT_METADATA.totalSources} cited sources.
-- [Ad's Companies](${base}/companies): ${AD_COMPANIES.length} advertising companies ordered Easy → Medium → Strict → High/Enterprise (Adsterra [often searched as TerraAds], Monetag, HilltopAds, Google AdSense, RevContent, Media.net, Journey, MGID, Carbon/EthicalAds, Raptive, Mediavine, Ezoic, PubMatic, Magnite, Teads/Outbrain, Taboola, The Trade Desk, AppLovin, Amazon Ads/APS, Meta Ads, Google Ads) with requirements, mechanics, payouts, and verified revenues.
+- [Ad's Research](${base}/researches): ${REPORT_METADATA.edition} research covering AI slop, how ad companies & RTB auctions work, interactive charts, regulation timeline, compliance checklist, RPM calculator, ${PLATFORMS.length} ad platforms, ${COUNTRIES.length} Tier 1-3 countries, ${AD_GLOSSARY.length} glossary terms, and ${SOURCES_LIST.length} cited sources.
+- [Ad's Companies](${base}/companies): ${AD_COMPANIES.length} advertising companies ordered Easy → Medium → Strict → High/Enterprise (${companyNames}) with requirements, mechanics, payouts, and verified revenues.
 - [About](${base}/about): Overview of the "ads" website, cyclic ad-slot engine, logo system, auto format detector, and permanent open bot/AI access policy.
 
 ## Open Machine-Readable Feeds

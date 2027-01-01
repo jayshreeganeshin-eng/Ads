@@ -10,9 +10,9 @@ Live site: https://adsweb.cloud.run
 4. **About** (`/about`) — Purpose of the `ads` site, brand system, cyclic rotation demo, auto format detector with quick samples, and 9 permanently open bot/AI feeds (with pretty-printed JSON preview).
 
 ## Hidden Admin Panel (`/admin`)
-- Protected by Firebase Auth (Email/Password + Google Sign-In) and Firestore Security Rules scoped to the verified owner account.
+- Protected by Firebase Auth (Google Sign-In active; Email/Password UI ready once enabled in Firebase Console) and Firestore Security Rules scoped to the verified owner account.
 - Modular architecture: `src/hooks/useAdminAuth.js`, `src/hooks/useAdminFirestore.js`, and `src/components/admin/*`.
-- Features inline URL validation with one-click `https://` fix, duplicate URL alerts, Markdown/HTML/plain Smart Paste, safe card preview, bulk paragraph preview, format filter, sorting, true live stack position badges, multi-select bulk actions, pagination, quick layout presets, modified-field indicators, sticky unsaved-settings bar, accessible confirmation modals, duplicate-safe JSON import/export, email-verification resend/refresh workflow, and authenticated server diagnostics + cache flush (`/api/admin/diagnostics`, `/api/admin/cache/invalidate`).
+- Features inline URL validation with one-click `https://` fix, duplicate URL alerts, Markdown/HTML/plain Smart Paste, safe card preview, bulk paragraph preview, format filter, sorting, true live stack position badges, multi-select bulk actions, pagination, quick layout presets, per-page ad toggles (`Research`, `Companies`, `About`), modified-field indicators, sticky unsaved-settings bar, accessible confirmation modals, duplicate-safe JSON import/export, email-verification resend/refresh workflow, and authenticated server diagnostics + cache flush (`/api/admin/diagnostics`, `/api/admin/cache/invalidate`).
 
 ## Open API Feeds & Query Filters
 - `/api/public/ads.json` — Supports `?category=`, `?format=`, `?q=`, `?limit=`, `?offset=`, and `ETag`/`304 Not Modified`.

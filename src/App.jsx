@@ -5,7 +5,7 @@ import { ResearchesPage } from './pages/ResearchesPage';
 import { CompaniesPage } from './pages/CompaniesPage';
 import { AboutPage } from './pages/AboutPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { REPORT_METADATA } from './data/researchData';
+import { REPORT_METADATA } from '../shared/researchData.js';
 import { DEFAULT_SETTINGS, SITE_CONFIG, normalizeSettings } from '../shared/siteConfig.js';
 
 const AdminPage = lazy(() => import('./pages/AdminPage'));
@@ -165,20 +165,51 @@ export function App() {
     };
   }, [menuOpen]);
 
+  const scrollTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+  }, []);
+
   useEffect(() => {
     const siteName = settings.siteName || SITE_CONFIG.defaultName;
     const pageDef = SITE_CONFIG.publicPages.find((p) => p.path === route);
-    const metaDesc = document.querySelector('meta[name="description"]');
+    const setMeta = (selector, attr, value) => {
+      const el = document.querySelector(selector);
+      if (el) el.setAttribute(attr, value);
+    };
+    const canonicalUrl = `${window.location.origin}${route === '/' ? '/' : route}`;
+
     if (route === '/admin') {
-      document.title = `Restricted Panel — ${siteName}`;
+      const title = `Restricted Panel — ${siteName}`;
+      document.title = title;
+      setMeta('meta[name="robots"]', 'content', 'noindex, nofollow');
+      setMeta('meta[property="og:title"]', 'content', title);
+      setMeta('meta[name="twitter:title"]', 'content', title);
+      setMeta('link[rel="canonical"]', 'href', canonicalUrl);
+      setMeta('meta[property="og:url"]', 'content', canonicalUrl);
     } else if (pageDef) {
-      document.title = pageDef.title.replace(/\| ads$/, `| ${siteName}`);
-      if (metaDesc) metaDesc.setAttribute('content', pageDef.description);
+      const title = pageDef.title.replace(/\| ads$/, `| ${siteName}`);
+      document.title = title;
+      setMeta('meta[name="description"]', 'content', pageDef.description);
+      setMeta('meta[name="robots"]', 'content', 'index, follow');
+      setMeta('meta[property="og:title"]', 'content', title);
+      setMeta('meta[property="og:description"]', 'content', pageDef.description);
+      setMeta('meta[property="og:url"]', 'content', canonicalUrl);
+      setMeta('meta[name="twitter:title"]', 'content', title);
+      setMeta('meta[name="twitter:description"]', 'content', pageDef.description);
+      setMeta('link[rel="canonical"]', 'href', canonicalUrl);
     } else {
-      document.title = `Page Not Found — ${siteName}`;
-      if (metaDesc) {
-        metaDesc.setAttribute('content', 'The requested page does not exist.');
-      }
+      const title = `Page Not Found — ${siteName}`;
+      const desc = 'The requested page does not exist.';
+      document.title = title;
+      setMeta('meta[name="description"]', 'content', desc);
+      setMeta('meta[name="robots"]', 'content', 'noindex, follow');
+      setMeta('meta[property="og:title"]', 'content', title);
+      setMeta('meta[property="og:description"]', 'content', desc);
+      setMeta('meta[name="twitter:title"]', 'content', title);
+      setMeta('meta[name="twitter:description"]', 'content', desc);
+      setMeta('link[rel="canonical"]', 'href', canonicalUrl);
     }
   }, [route, settings.siteName]);
 
@@ -191,8 +222,9 @@ export function App() {
     }
     setRoute(target);
     setMenuOpen(false);
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
     if (hashPart) {
-      setTimeout(() => {
+      scrollTimerRef.current = setTimeout(() => {
         const el = document.getElementById(hashPart);
         if (el) el.scrollIntoView({ behavior: 'smooth' });
       }, 60);
@@ -378,7 +410,7 @@ export function App() {
             </div>
 
             <div className="footer-bottom">
-              <span>© 2026 {settings.siteName || 'ads'} — Open Advertising Stack &amp; Research Publication</span>
+              <span>© 2026–2027 {settings.siteName || 'ads'} — Open Advertising Stack &amp; Research Publication</span>
               <span className="mono">
                 Cyclic Pattern: {SITE_CONFIG.cyclePattern} · {REPORT_METADATA.totalSources} Cited Sources
               </span>

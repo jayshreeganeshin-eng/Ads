@@ -248,7 +248,8 @@ export function createSnapshotStore(rootDir) {
     verifyAdminRequest,
     getEtag: () => publicCache.etag,
     getMeta: () => ({
-      dbConnected: Boolean(db),
+      dbConfigured: Boolean(db),
+      dbConnected: Boolean(db) && !publicCache.lastError,
       authConfigured: Boolean(adminAuth),
       projectConfigured: Boolean(projectId),
       databaseConfigured: Boolean(firestoreDatabaseId),

@@ -92,6 +92,7 @@ export function buildSettingsPayload(settings, ownerId) {
     showStatsStrip: s.showStatsStrip,
     showAdBadges: false,
     showResearchAds: s.showResearchAds,
+    showCompaniesAds: s.showCompaniesAds,
     showAboutAds: s.showAboutAds,
     showPreviewButton: s.showPreviewButton,
     defaultViewMode: s.defaultViewMode,

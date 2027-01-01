@@ -72,6 +72,7 @@
         "showStatsStrip": { "type": "boolean" },
         "showAdBadges": { "type": "boolean" },
         "showResearchAds": { "type": "boolean" },
+        "showCompaniesAds": { "type": "boolean" },
         "showAboutAds": { "type": "boolean" },
         "showPreviewButton": { "type": "boolean" },
         "defaultViewMode": { "type": "string", "enum": ["cards", "table"] },

@@ -1,6 +1,7 @@
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import {
   FORMAT_META,
@@ -27,6 +28,44 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const STARTED_AT = Date.now();
+const COMPRESSIBLE_RE = /^(?:text\/|application\/(?:json|xml|javascript|manifest\+json)|image\/svg\+xml)/i;
+
+function compressionMiddleware(req, res, next) {
+  if (req.method === 'HEAD' || !/\bgzip\b/i.test(String(req.get('accept-encoding') || ''))) {
+    next();
+    return;
+  }
+  const origSend = res.send.bind(res);
+  res.send = (body) => {
+    if (
+      res.headersSent ||
+      res.getHeader('Content-Encoding') ||
+      body === undefined ||
+      body === null
+    ) {
+      return origSend(body);
+    }
+    const contentType = String(res.getHeader('Content-Type') || '');
+    const buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body));
+    if (buf.length < 1024 || (contentType && !COMPRESSIBLE_RE.test(contentType))) {
+      return origSend(body);
+    }
+    try {
+      const gzipped = zlib.gzipSync(buf, { level: 6 });
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Content-Length', String(gzipped.length));
+      res.vary('Accept-Encoding');
+      const existingEtag = res.getHeader('ETag');
+      if (typeof existingEtag === 'string' && !existingEtag.startsWith('W/')) {
+        res.setHeader('ETag', `W/${existingEtag}`);
+      }
+      return origSend(gzipped);
+    } catch {
+      return origSend(body);
+    }
+  };
+  next();
+}
 
 export function createApp({ rootDir = __dirname } = {}) {
   const store = createSnapshotStore(rootDir);
@@ -51,6 +90,8 @@ export function createApp({ rootDir = __dirname } = {}) {
     }
     next();
   });
+
+  app.use(compressionMiddleware);
 
   const openCors = (res, maxAge = 30) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -78,7 +119,14 @@ export function createApp({ rootDir = __dirname } = {}) {
         const etag = store.getEtag();
         if (etag) {
           res.setHeader('ETag', etag);
-          if (req.get('if-none-match') === etag) {
+          const inmHeader = String(req.get('if-none-match') || '');
+          const matched = inmHeader
+            .split(',')
+            .some((token) => {
+              const t = token.trim();
+              return t === '*' || t.replace(/^W\//i, '') === etag;
+            });
+          if (matched) {
             res.status(304).end();
             return;
           }
@@ -182,15 +230,20 @@ export function createApp({ rootDir = __dirname } = {}) {
       res.status(authCheck.status).json({ error: authCheck.error });
       return;
     }
-    store.invalidateCache();
-    const snap = await store.fetchPublicSnapshot({ force: true });
-    res.json({
-      ok: true,
-      invalidatedAt: new Date().toISOString(),
-      serverTimeMs: Date.now(),
-      totalActiveAds: snap.totalActiveAds,
-      totalStackedLinks: snap.totalStackedLinks
-    });
+    try {
+      store.invalidateCache();
+      const snap = await store.fetchPublicSnapshot({ force: true });
+      res.json({
+        ok: true,
+        invalidatedAt: new Date().toISOString(),
+        serverTimeMs: Date.now(),
+        totalActiveAds: snap.totalActiveAds,
+        totalStackedLinks: snap.totalStackedLinks
+      });
+    } catch (err) {
+      console.error('/api/admin/cache/invalidate failed:', err.message);
+      res.status(503).json({ error: 'Cache invalidated, but snapshot reload failed.' });
+    }
   });
 
   app.get('/api/admin/diagnostics', async (req, res) => {

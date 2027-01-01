@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { collection, doc, onSnapshot } from 'firebase/firestore';
-import { compareAds } from '../utils/adFormats';
+import { compareAds } from '../../shared/adFormats.js';
 import { DEFAULT_SETTINGS, normalizeSettings } from '../../shared/siteConfig.js';
 import { OperationType, db, formatFirestoreError, logFirestoreError } from '../firebase';
 
@@ -48,22 +48,29 @@ export function useAdminFirestore({ isAdmin, userKey, getIdToken, onRefreshPubli
   }, [isAdmin, getIdToken]);
 
   const invalidateServerCache = useCallback(async () => {
+    let result = { ok: false, error: 'Missing authentication token.' };
     try {
       const token = await getIdToken();
-      if (!token) return;
+      if (!token) {
+        onRefreshPublic?.();
+        return result;
+      }
       const res = await fetch('/api/admin/cache/invalidate', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store'
       });
       if (res.ok) {
-        onRefreshPublic?.();
-        return;
+        result = { ok: true, error: '' };
+      } else {
+        const body = await res.json().catch(() => ({}));
+        result = { ok: false, error: body.error || `HTTP ${res.status}` };
       }
-    } catch {
-      // Fallback cleanly to client snapshot refresh
+    } catch (err) {
+      result = { ok: false, error: err?.message || 'Cache invalidation endpoint unreachable.' };
     }
     onRefreshPublic?.();
+    return result;
   }, [getIdToken, onRefreshPublic]);
 
   useEffect(() => {

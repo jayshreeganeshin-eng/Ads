@@ -14,7 +14,7 @@ import {
   NICHES,
   PLATFORMS,
   RTB_STEPS
-} from '../../data/researchData';
+} from '../../../shared/researchData.js';
 
 export const CALC_PLATFORMS = [
   { name: 'Google AdSense', mult: 0.72 },
@@ -299,7 +299,7 @@ export function RpmCalculator({
           </div>
         </div>
         <p>
-          Illustrative 2026 range (niche multiplier: {estimate.nicheMult}×). Actual RPM depends
+          Illustrative 2026–2027 range (niche multiplier: {estimate.nicheMult}×). Actual RPM depends
           on seasonality, viewability, fill rate, and advertiser demand.
         </p>
       </div>

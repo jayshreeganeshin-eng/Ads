@@ -13,6 +13,7 @@ import {
 import { sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup } from 'firebase/auth';
 import {
   ADMIN_EMAIL,
+  FIREBASE_PROJECT_ID,
   auth,
   authPersistenceReady,
   formatAuthError,
@@ -243,7 +244,7 @@ export function AdminLogin({
                   No default password is stored in code or GitHub for security. To activate
                   Email/Password login, enable the provider in{' '}
                   <a
-                    href="https://console.firebase.google.com/project/elegant-space-161wv/authentication/providers?utm_source=antigravity"
+                    href={`https://console.firebase.google.com/project/${encodeURIComponent(FIREBASE_PROJECT_ID || 'elegant-space-161wv')}/authentication/providers?utm_source=antigravity`}
                     target="_blank"
                     rel="noopener noreferrer"
                   >

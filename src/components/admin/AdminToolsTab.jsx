@@ -10,7 +10,7 @@ import {
   Upload,
   Wand2
 } from 'lucide-react';
-import { FORMAT_META } from '../../utils/adFormats';
+import { FORMAT_META } from '../../../shared/adFormats.js';
 import { SITE_CONFIG } from '../../../shared/siteConfig.js';
 
 export function AdminToolsTab({

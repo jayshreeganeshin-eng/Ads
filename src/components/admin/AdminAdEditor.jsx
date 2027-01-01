@@ -18,7 +18,7 @@ import {
   detectAdFormat,
   normalizeUrlInput,
   resolveFormat
-} from '../../utils/adFormats';
+} from '../../../shared/adFormats.js';
 import { AdEmbed } from '../AdEmbed';
 import { EMPTY_LINK, parseBulkBlocks, validateAdDraft } from './adminConstants';
 
@@ -78,12 +78,13 @@ export function AdminAdEditor({
     setLinks((prev) => prev.map((item, i) => (i === idx ? { ...item, ...patch } : item)));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (busy) return;
     setSubmittedOnce(true);
     if (!draftCheck.valid) return;
-    onSaveAd(e);
-    setSubmittedOnce(false);
+    const saved = await onSaveAd(e);
+    if (saved) setSubmittedOnce(false);
   };
 
   const firstValidLink = links.find((_, idx) => draftCheck.linkIssues[idx]?.valid);
@@ -95,14 +96,14 @@ export function AdminAdEditor({
     : null;
   const previewFormat = previewLink ? resolveFormat(previewLink).format : 'smartlink';
 
-  const handleKeyDown = (e) => {
+  const handleKeyDown = async (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
       if (mode === 'single') {
         e.preventDefault();
         setSubmittedOnce(true);
         if (draftCheck.valid && !busy) {
-          onSaveAd(e);
-          setSubmittedOnce(false);
+          const saved = await onSaveAd(e);
+          if (saved) setSubmittedOnce(false);
         }
       }
     }
@@ -290,7 +291,7 @@ export function AdminAdEditor({
 
                 return (
                   <div
-                    key={idx}
+                    key={lk._key || `${rawUrl || 'empty'}-${idx}`}
                     className={`link-editor-item ${showError ? 'link-editor-item-error' : isDup ? 'link-editor-item-warn' : ''}`}
                   >
                     <div className="link-editor-header">
@@ -406,7 +407,15 @@ export function AdminAdEditor({
                 type="button"
                 className="btn btn-sm"
                 style={{ marginTop: '8px' }}
-                onClick={() => setLinks((prev) => [...prev, { ...EMPTY_LINK }])}
+                onClick={() =>
+                  setLinks((prev) => [
+                    ...prev,
+                    {
+                      ...EMPTY_LINK,
+                      _key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+                    }
+                  ])
+                }
               >
                 <Plus size={13} /> Add Link
               </button>

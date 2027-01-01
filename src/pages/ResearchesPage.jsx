@@ -34,7 +34,7 @@ import {
   SLOP_VS_CLEAN_METRICS,
   SOURCES_LIST,
   SUPPLY_CHAIN_FLOW
-} from '../data/researchData';
+} from '../../shared/researchData.js';
 import { DEFAULT_SETTINGS } from '../../shared/siteConfig.js';
 
 const SECTION_TABS = [
@@ -60,7 +60,9 @@ const CHECKLIST_STORAGE_KEY = 'ads-research-compliance-checklist-v1';
 function readSavedChecklist() {
   try {
     const raw = window.localStorage.getItem(CHECKLIST_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   } catch {
     return {};
   }
@@ -150,7 +152,7 @@ export function ResearchesPage({ snapshot, globalPointer, settings: propSettings
           </div>
           <h1>Ad's Research: AI Slop, how ad companies work, and global monetization.</h1>
           <p className="hero-lead">
-            Verified 2025–2026 studies on AI slop in programmatic media, how advertising agencies,
+            Verified 2026–2027 studies on AI slop in programmatic media, how advertising agencies,
             DSPs, SSPs, and walled gardens operate, disclosure laws, platform comparisons, and
             country-by-country RPM ranges—with clean cyclic ad slots placed between paragraphs.
           </p>

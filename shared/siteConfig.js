@@ -44,6 +44,7 @@ export const DEFAULT_SETTINGS = {
   showStatsStrip: true,
   showAdBadges: false,
   showResearchAds: true,
+  showCompaniesAds: true,
   showAboutAds: true,
   showPreviewButton: true,
   defaultViewMode: 'cards',
@@ -91,6 +92,7 @@ export const SETTINGS_PRESETS = [
       showStreamSection: true,
       showParagraphAds: true,
       showResearchAds: true,
+      showCompaniesAds: true,
       showAboutAds: true,
       showAutoLoadScroll: true,
       showEmptyPlaceholders: true
@@ -111,6 +113,7 @@ export const SETTINGS_PRESETS = [
       showStreamSection: true,
       showParagraphAds: true,
       showResearchAds: true,
+      showCompaniesAds: true,
       showAboutAds: true,
       showAutoLoadScroll: true
     }
@@ -130,6 +133,7 @@ export const SETTINGS_PRESETS = [
       showStreamSection: true,
       showParagraphAds: true,
       showResearchAds: true,
+      showCompaniesAds: true,
       showAboutAds: true,
       showAutoLoadScroll: false
     }
@@ -227,6 +231,7 @@ export function normalizeSettings(raw = {}) {
     showStatsStrip: pickBool(s.showStatsStrip, DEFAULT_SETTINGS.showStatsStrip),
     showAdBadges: LOCKED_SETTINGS.showAdBadges,
     showResearchAds: pickBool(s.showResearchAds, DEFAULT_SETTINGS.showResearchAds),
+    showCompaniesAds: pickBool(s.showCompaniesAds, DEFAULT_SETTINGS.showCompaniesAds),
     showAboutAds: pickBool(s.showAboutAds, DEFAULT_SETTINGS.showAboutAds),
     showPreviewButton: pickBool(s.showPreviewButton, DEFAULT_SETTINGS.showPreviewButton),
     defaultViewMode: s.defaultViewMode === 'table' ? 'table' : 'cards',
@@ -267,7 +272,7 @@ export function getModifiedSettingKeys(current, saved) {
 
 export const SITE_CONFIG = {
   defaultName: 'ads',
-  tagline: 'Cyclic Ad Stacks & 2026 Industry Research',
+  tagline: 'Cyclic Ad Stacks & 2026–2027 Industry Research',
   canonicalOrigin: 'https://adsweb.cloud.run',
   cyclePattern: '1 → 2 → 3 → 1',
   cyclePatternAscii: '1 -> 2 -> 3 -> 1',

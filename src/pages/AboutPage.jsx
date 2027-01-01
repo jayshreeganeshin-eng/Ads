@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, RefreshCw } from 'lucide-react';
 import { AdSlot } from '../components/AdSlot';
-import { ABOUT_PARAGRAPHS, BRAND_SYSTEM, REPORT_METADATA } from '../data/researchData';
-import { FORMAT_META, detectAdFormat } from '../utils/adFormats';
+import { ABOUT_PARAGRAPHS, BRAND_SYSTEM, REPORT_METADATA } from '../../shared/researchData.js';
+import { FORMAT_META, detectAdFormat } from '../../shared/adFormats.js';
 import { DEFAULT_SETTINGS, SITE_CONFIG } from '../../shared/siteConfig.js';
 
 const FORMAT_SAMPLES = [

@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
-import { resolveFormat } from '../utils/adFormats';
+import { resolveFormat } from '../../shared/adFormats.js';
 import { DEFAULT_SETTINGS } from '../../shared/siteConfig.js';
 import { AdEmbed } from './AdEmbed';
 

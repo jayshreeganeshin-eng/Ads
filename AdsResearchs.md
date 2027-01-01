@@ -1,8 +1,8 @@
 # AdsResearchs: AI Slop, Industry Facts, and How Advertising Companies Work
 
-*Last updated: December 2026*
+*Last updated: January 2027*
 
-This research page documents how modern advertising companies operate, where digital ad money actually flows, and how low-quality, mass-produced generative AI content — commonly known as **AI slop** — interacts with programmatic advertising, creative automation, consumer trust, and regulation. Every statistic and claim below is tied to published industry studies, regulatory filings, platform documentation, or investigative reporting retrieved through December 2026.
+This research page documents how modern advertising companies operate, where digital ad money actually flows, and how low-quality, mass-produced generative AI content — commonly known as **AI slop** — interacts with programmatic advertising, creative automation, consumer trust, and regulation. Every statistic and claim below is tied to published industry studies, regulatory filings, platform documentation, or investigative reporting retrieved through January 2027.
 
 ## Contents
 

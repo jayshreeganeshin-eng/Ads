@@ -10,7 +10,7 @@ import {
 } from 'firebase/firestore';
 import { LayoutGrid, Megaphone, RotateCcw, Save, Sliders, Wand2 } from 'lucide-react';
 import { OperationType, db, formatFirestoreError, logFirestoreError } from '../firebase';
-import { parseSmartPasteDetailed, resolveFormat } from '../utils/adFormats';
+import { parseSmartPasteDetailed, resolveFormat } from '../../shared/adFormats.js';
 import {
   DEFAULT_SETTINGS,
   getModifiedSettingKeys,
@@ -223,9 +223,13 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
 
   const handleSmartPaste = () => {
     const existingUrls = links.map((l) => l.url).filter(Boolean);
-    const remaining = Math.max(0, 15 - existingUrls.length);
+    const remaining = Math.max(0, 15 - links.filter((l) => l.url.trim()).length);
+    if (remaining === 0) {
+      flash('warn', 'This ad already has the maximum of 15 links. Remove one before pasting more.');
+      return;
+    }
     const { links: parsed, duplicatesSkipped, truncatedCount } = parseSmartPasteDetailed(smartPasteText, {
-      maxLinks: remaining || 15,
+      maxLinks: remaining,
       existingUrls
     });
     if (!parsed.length) {
@@ -247,16 +251,16 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
 
   const handleSaveAd = async (e) => {
     e?.preventDefault?.();
-    if (!isAdmin) return;
+    if (!isAdmin) return false;
     const check = validateAdDraft({ paragraph, links });
     if (!check.valid) {
       flash('error', check.paragraphError || check.linksError);
-      return;
+      return false;
     }
     const cleanLinks = sanitizeLinks(links, settings.ctaDefaultLabel);
     if (!cleanLinks.length) {
       flash('error', 'Add at least one valid http:// or https:// link.');
-      return;
+      return false;
     }
     setBusy(true);
     const now = Date.now();
@@ -266,7 +270,7 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
         if (!existing) {
           flash('error', 'This ad no longer exists. It may have been deleted in another tab.');
           resetForm();
-          return;
+          return false;
         }
         const safeCreatedAt = Number(existing.createdAt) || now;
         const payload = {
@@ -305,9 +309,11 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
       }
       resetForm();
       await invalidateServerCache();
+      return true;
     } catch (err) {
       flash('error', formatFirestoreError(err));
       logFirestoreError(err, OperationType.WRITE, 'ads');
+      return false;
     } finally {
       setBusy(false);
     }
@@ -844,9 +850,13 @@ export function AdminPage({ onRefreshPublic, onNavigate }) {
   const handleFlushCache = async () => {
     setBusy(true);
     try {
-      await invalidateServerCache();
+      const result = await invalidateServerCache();
       await fetchDiagnostics();
-      flash('success', 'Server snapshot cache flushed and refreshed.');
+      if (result?.ok) {
+        flash('success', 'Server snapshot cache flushed and refreshed.');
+      } else {
+        flash('warn', `Public snapshot refreshed locally, but server cache flush failed: ${result?.error || 'Unavailable'}`);
+      }
     } finally {
       setBusy(false);
     }

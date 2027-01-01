@@ -30,7 +30,7 @@ rules_version = '2';
 //         maxAdsPerPage (int 1..300), cardDensity ('comfortable'|'compact'),
 //         showHeroOnTop, showStreamSection, showParagraphAds, showEmptyPlaceholders,
 //         showFiltersBar, showAutoLoadScroll, showStatsStrip, showAdBadges,
-//         showResearchAds, showAboutAds, showPreviewButton,
+//         showResearchAds, showCompaniesAds, showAboutAds, showPreviewButton,
 //         wholeCardClickable, openInNewTab, showCtaFullWidth, autoAdvanceOnClick (all bool),
 //         defaultViewMode ('cards'|'table'), defaultCategory (string 1..60),
 //         defaultFormat (enum with 'all' + 9 formats), ctaDefaultLabel (string 1..40),
@@ -186,7 +186,7 @@ service cloud.firestore {
           'initialSlots', 'loadMoreStep', 'paragraphFrequency', 'maxAdsPerPage', 'cardDensity',
           'showHeroOnTop', 'showStreamSection', 'showParagraphAds', 'showEmptyPlaceholders',
           'showFiltersBar', 'showAutoLoadScroll', 'showStatsStrip', 'showAdBadges',
-          'showResearchAds', 'showAboutAds', 'showPreviewButton',
+          'showResearchAds', 'showCompaniesAds', 'showAboutAds', 'showPreviewButton',
           'defaultViewMode', 'defaultCategory', 'defaultFormat',
           'wholeCardClickable', 'openInNewTab', 'showCtaFullWidth', 'autoAdvanceOnClick',
           'ctaDefaultLabel', 'clickHintText',
@@ -231,6 +231,7 @@ service cloud.firestore {
         && (!('showStatsStrip' in data) || data.showStatsStrip is bool)
         && (!('showAdBadges' in data) || data.showAdBadges is bool)
         && (!('showResearchAds' in data) || data.showResearchAds is bool)
+        && (!('showCompaniesAds' in data) || data.showCompaniesAds is bool)
         && (!('showAboutAds' in data) || data.showAboutAds is bool)
         && (!('showPreviewButton' in data) || data.showPreviewButton is bool)
         && (!('wholeCardClickable' in data) || data.wholeCardClickable is bool)

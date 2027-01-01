@@ -534,13 +534,6 @@ code {
   border-radius: 9px;
 }
 
-.ad-slot-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .slot-tag {
   font-family: var(--font-mono);
   font-size: 0.69rem;
@@ -2176,12 +2169,6 @@ tr.clickable:hover td {
   font-size: 0.76rem;
   color: var(--muted);
   line-height: 1.35;
-}
-
-.format-breakdown-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
 }
 
 /* ============================================================================

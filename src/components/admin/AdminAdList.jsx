@@ -12,7 +12,7 @@ import {
   Square,
   Trash2
 } from 'lucide-react';
-import { FORMAT_META, resolveFormat } from '../../utils/adFormats';
+import { FORMAT_META, resolveFormat } from '../../../shared/adFormats.js';
 import { formatRelativeTime } from './adminConstants';
 
 const PAGE_SIZE_OPTIONS = [15, 30, 60, 0];
